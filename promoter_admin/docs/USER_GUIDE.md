@@ -160,7 +160,7 @@ See the Testing lineup (band, country, genre, day, noteworthy). Use **Refresh** 
 4. If the app shows Metal Archives or MusicBrainz **links** (several possible matches), **open those links**, research which act is correct, paste the correct page URL into the **Metal Archives** or **MusicBrainz** field, then click **Discover** again.
 5. If you get **no usable results**, ask the band for details or do public research and fill the form yourself.
 6. Review every field. You may **edit, replace, clear, or add** any detail whenever you think it needs fixing (name, links, country, genre, day, noteworthy, and so on). Discover is a starting point, not the final word.
-7. Optional — at the **bottom** of the form, check **Add description** and write the band blurb. If Settings → **File access** shows **write** on **Descriptions**, the text is saved for fans when you **Save to Testing**. If not, the app saves your text and shows a **link to copy** — send it to whoever maintains the description list.
+7. Optional — at the **bottom** of the form, check **Add description** and write the band blurb (see [Descriptions while you add or edit a band](#descriptions-while-you-add-or-edit-a-band)).
 8. **Save to Testing**.
 
 Saves are applied locally right away, then uploaded to Dropbox in the background. If sync is still running, the header badge may say **…still saving to Testing…** — wait for that to clear before you **Publish** (see [Do I need to Publish?](#do-i-need-to-publish)).
@@ -208,17 +208,19 @@ Leave **Day** blank if you do not know yet.
 
 Scroll to the **bottom** of the add/edit form — after **Day**, before **Save**. You don’t have to open **Descriptions** unless you prefer that screen.
 
+| Situation | What you see | What to do |
+| --- | --- | --- |
+| **No description yet** | Checkbox **Add description** (off by default) | Check it, type the blurb, then save. |
+| **Band already has a description** | Checkbox **Description** (on by default; text loads in) | Edit the text if needed, then **Save changes**. Uncheck **Description** if you only want to update other artist fields and leave the blurb alone. |
 
-| Situation                             | What to do                                                                                                                                                                                                                             |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **New band, no description yet**      | Check **Add description**, type the blurb, then save the artist.                                                                                                                                                                       |
-| **Existing band, no description yet** | Same — check **Add description** on the edit form.                                                                                                                                                                                     |
-| **Band already has a description**    | Check **Edit description**. Then either **Edit description text** (rewrite the blurb) or **Edit description link** (point fans at a different description file on Dropbox). **Save changes** when the rest of the artist row is ready. |
+**When you save**
 
+- If Settings → **File access** shows **write** on **Descriptions**, a new or changed blurb is saved for fans automatically (same text as on the **Descriptions** screen).
+- If you **don’t** have Descriptions write access:
+  - **Add description** still works for a **new** blurb — the app saves the file and shows a **Copy URL** link to send to whoever maintains the description list.
+  - Changing an **existing** description needs Descriptions write access. Uncheck **Description** before saving if you only need to update the artist row.
 
-Both options under **Edit description** need the same **Descriptions** write access shown in Settings → **File access**. If you only have artist-list access, you can still **Add description** — the app gives you a **link to copy** for whoever maintains the description list.
-
-This is the **same text fans see** whether you write it here or under **Descriptions**. Many people add blurbs when they add the band; others batch-fix missing ones on the **Descriptions** list. Either way, fans see it in Testing after you save (and in Production after someone **Publish**es).
+To change which Dropbox file a band’s description points to, use **Descriptions** → **Edit** → **Edit description link** (not available on the artist form).
 
 ### Export the lineup
 
@@ -303,7 +305,7 @@ You can write or change the same blurbs **on the artist add/edit form** instead 
 - **Attach Link** — hook up an existing Dropbox description file to a band *(Descriptions write access)*  
 - **Edit** / **Delete** — change or remove a description *(Descriptions write access)*
 
-When you **Edit** here, choose **Edit description text** or **Edit description link** — the same two choices as **Edit description** at the bottom of the artist form.
+When you **Edit** here, choose **Edit description text** (rewrite the blurb) or **Edit description link** (point fans at a different Dropbox file). The artist form only edits the text — use this screen to change the link.
 
 ![Create Description](./images/descriptions-create.png)
 
@@ -325,8 +327,8 @@ Files that don’t match a current Testing lineup band are skipped. If a band ma
 
 Settings → **File access** may show **write** on **Artists** but not on **Descriptions**. That is normal when one person owns the lineup and another owns the write-ups.
 
-- You can still use **Create Description** on this list, or **Add description** on the artist form — the app saves your text and shows a **link to copy**. Send that link to whoever maintains the description list.  
-- **Edit**, **Delete**, **Attach Link**, **Import from Dropbox folder**, and **Edit description** on the artist form stay unavailable until your festival contact shares **edit** access on the description file with your Dropbox email, then you **Refresh file access** in Settings.
+- You can still use **Create Description** on this list, or **Add description** on the artist form — the app saves your text and shows a **Copy URL** link. Send that to whoever maintains the description list.  
+- **Edit**, **Delete**, **Attach Link**, and **Import from Dropbox folder** stay unavailable until your festival contact shares **edit** access on the description file with your Dropbox email, then you **Refresh file access** in Settings. On the artist form, uncheck **Description** if you need to save artist-only changes without Descriptions write access.
 
 ---
 
@@ -604,13 +606,13 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 | No **Publish**                                              | Need edit rights on at least Artists, Schedule, or Descriptions.                                                                                                                                                                                                                                                             |
 | **Nothing to publish** / green **Production is up to date** | Testing matches Production — make and save changes in Testing first, or wait for **…still saving…** to finish.                                                                                                                                                                                                               |
 | Orange **Ready to publish** badge                           | You have unpublished Testing changes — open **Publish** and review **What will change in Production** before confirming.                                                                                                                                                                                                     |
-| No **Edit description** on Artists                          | Same as missing **Descriptions** write access in Settings → **File access**. **Add description** still works — copy the handoff link.                                                                                                                                                                                        |
+| Can’t change an **existing** description on Artists         | Need **write** on **Descriptions** in Settings → **File access**. For a **new** blurb, **Add description** still works — copy the URL after save. To save artist-only edits, uncheck **Description** first.                                                                                                                  |
 | No Edit / Attach Link / **Import from Dropbox folder** on Descriptions | Need **write** on **Descriptions** in **File access**, not just **Artists**. **Create Description** and **Add description** still work — copy the URL for whoever maintains the description list.                                                                                                                            |
 | Export vs official schedule                                 | Promoters may publish exports as the official running order. Don’t circulate one that competes with an existing official PDF or web schedule.                                                                                                                                                                                |
 | No **QR poster** in Export                                  | Your festival may not support offline QR schedule updates yet — ask your app maintainer. You still need a loaded lineup (**Load festival data**).                                                                                                                                                                            |
 | QR poster won’t scan well                                   | Print at **100% scale**; avoid shrinking the PDF to fit. Reprint if the schedule changed after you exported.                                                                                                                                                                                                                 |
 | No **Send alert**                                           | Festival hasn’t enabled alerts for you, or alert folder isn’t set / shared for write.                                                                                                                                                                                                                                        |
-| Description won’t show for fans                             | Add or edit the blurb on **Artists** (**Add description** / **Edit description**) or under **Descriptions**, then save. With **Descriptions** write access it updates automatically; without it, copy the handoff link to whoever maintains that file. Someone with **Publish** rights must publish before most fans see it. |
+| Description won’t show for fans                             | Add or edit the blurb on **Artists** (**Add description** / **Description**) or under **Descriptions**, then save. With **Descriptions** write access it updates automatically; without it (new blurbs only), copy the URL to whoever maintains that file. Someone with **Publish** rights must publish before most fans see it. |
 | No **Reports** in the sidebar                               | Settings needs a **Reports folder** URL, and your Dropbox account needs access to that folder — ask your festival contact, then **Refresh file access**.                                                                                                                                                                     |
 | Reports says no report found                                | Reports may not exist yet for this event year, or **Load festival data** hasn’t run since the folder was set. Try **↻** on the Reports screen after new HTML files land in the folder.                                                                                                                                       |
 | Can’t open **Full report**                                  | The full admin HTML file may not be in the reports folder yet — you can still use the end-user report.                                                                                                                                                                                                                       |
