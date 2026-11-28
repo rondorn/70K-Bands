@@ -171,8 +171,38 @@ Discover will not guess when several bands share a name — that’s why step 4 
 
 ### Edit or remove a band
 
-- **Edit** — change lineup details (name, links, country, genre, and so on). At the **bottom** of the same form you can add or change the band blurb (see below). When you’re done, **Save changes**.
+- **Edit** — change lineup details (name, links, country, genre, Day, and so on). At the **bottom** of the same form you can add or change the band blurb (see below). When you’re done, **Save changes**.
 - **Delete** — remove the band from the Testing lineup (confirm first). That does not by itself send a “removed” notification to fans.
+
+### Day (optional)
+
+Use **Day** when you know which festival day(s) a band is tied to and there is **no full schedule** for them yet (or for lineup-only festivals). Fans can filter by these values in the app.
+
+**Preferred values (official festival days)**
+
+- `Pre`
+- `Day 1`
+- `Day 2`
+- `Day 3` (and so on)
+- `Post`
+
+**When to use a calendar date**
+
+- Example: `11/13` (phones reformat this for the user’s region).
+- Prefer dates for **unofficial** shows, especially multi-day activity before the festival.
+- Use **`Pre`** for an **official** pre-show — especially when it is the only one.
+
+**More than one day**
+
+Separate values with a semicolon:
+
+- `Day 1;Day 3`
+
+**Why prefer Day 1 / Day 2 over raw dates for official sets**
+
+Some sets start after midnight. A plain date would treat a 1:00 AM set and a 3:00 PM set as the same calendar day, even when they belong on **Day 1** and **Day 2**. Festival day labels keep those nights correct.
+
+Leave **Day** blank if you do not know yet.
 
 #### Descriptions while you add or edit a band
 
