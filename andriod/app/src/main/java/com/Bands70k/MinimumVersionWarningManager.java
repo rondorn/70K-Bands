@@ -149,7 +149,7 @@ public final class MinimumVersionWarningManager {
     }
 
     private static String getInstalledVersionName() {
-        // VERSION_NAME includes the flavor suffix (e.g. "302601153-70k"); we parse digits from it.
+        // VERSION_NAME includes the flavor suffix (e.g. "2026112801-70k"); we parse digits from it.
         try {
             return BuildConfig.VERSION_NAME;
         } catch (Exception e) {

@@ -943,7 +943,8 @@ def generate_html_content(csv_files: List[tuple[str, List[str], List[Dict[str, A
         elif filename == 'genreReport.csv':
             # For genre report, show all entries
             data_to_show = data
-        elif filename == 'Year Over Year':
+        elif filename in ('Year Over Year', 'App Version', 'OS Version'):
+            # Full version lists must not be truncated (legacy builds sort to the bottom).
             data_to_show = data
         else:
             data_to_show = data[:20]
@@ -1367,6 +1368,9 @@ def generate_language_specific_html(csv_files: List[tuple[str, List[str], List[D
             data_to_show = sorted(processed_data, key=lambda x: int(x[2]) if x[2] and str(x[2]).strip() else 0, reverse=True)
         elif filename == 'genreReport.csv':
             # For genre report, show all entries
+            data_to_show = data
+        elif filename in ('Year Over Year', 'App Version', 'OS Version'):
+            # Full version lists must not be truncated (legacy builds sort to the bottom).
             data_to_show = data
         else:
             data_to_show = data[:20]
