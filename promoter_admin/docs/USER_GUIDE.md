@@ -176,33 +176,17 @@ Discover will not guess when several bands share a name — that’s why step 4 
 
 ### Day (optional)
 
-Use **Day** when you know which festival day(s) a band is tied to and there is **no full schedule** for them yet (or for lineup-only festivals). Fans can filter by these values in the app.
+Use **Day** when you know which festival day a band is tied to and there is **no full schedule** for them yet (or for lineup-only festivals). Fans can filter by these values in the app.
 
-**Preferred values (official festival days)**
+Choose from the same **Days** list you set under **Settings** (also used for Schedule Entry) — for example `Pre`, `Day 1`, `Day 2`, `Post`, or a date such as `11/13`. Leave blank if you do not know yet.
 
-- `Pre`
-- `Day 1`
-- `Day 2`
-- `Day 3` (and so on)
-- `Post`
+If the Day menu is empty, add your approved Day labels in **Settings → Days**, save configuration, then return to Artists.
 
-**When to use a calendar date**
+**Tips**
 
-- Example: `11/13` (phones reformat this for the user’s region).
-- Prefer dates for **unofficial** shows, especially multi-day activity before the festival.
-- Use **`Pre`** for an **official** pre-show — especially when it is the only one.
-
-**More than one day**
-
-Separate values with a semicolon:
-
-- `Day 1;Day 3`
-
-**Why prefer Day 1 / Day 2 over raw dates for official sets**
-
-Some sets start after midnight. A plain date would treat a 1:00 AM set and a 3:00 PM set as the same calendar day, even when they belong on **Day 1** and **Day 2**. Festival day labels keep those nights correct.
-
-Leave **Day** blank if you do not know yet.
+- Prefer **Day 1 / Day 2 / …** for official festival days. Some sets start after midnight; a plain calendar date can put a 1:00 AM set and a 3:00 PM set on the “same day” when they belong on different festival days.
+- Use **`Pre`** for an official pre-show (especially if it is the only one).
+- Prefer a **date** for unofficial shows, especially multi-day activity before the festival.
 
 #### Descriptions while you add or edit a band
 

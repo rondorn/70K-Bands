@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:promoter_admin/src/models/festival_workspace.dart';
 import 'package:promoter_admin/src/services/band_discover_service.dart';
+import 'package:promoter_admin/src/services/day_date_alignment.dart';
 import 'package:promoter_admin/src/services/description_map_service.dart';
 import 'package:promoter_admin/src/services/dropbox_api.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
@@ -20,6 +21,7 @@ import 'package:promoter_admin/src/widgets/description_body_field.dart';
 import 'package:promoter_admin/src/widgets/dropbox_folder_picker.dart';
 import 'package:promoter_admin/src/widgets/export_artists_dialog.dart';
 import 'package:promoter_admin/src/widgets/layout_breakpoints.dart';
+import 'package:promoter_admin/src/widgets/portal_dropdown.dart';
 import 'package:promoter_admin/src/widgets/url_image_preview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -88,13 +90,27 @@ class _BandsSectionState extends State<BandsSection> {
   final _genre = TextEditingController();
   final _noteworthy = TextEditingController();
   final _priorYears = TextEditingController();
-  final _day = TextEditingController();
   final _description = TextEditingController();
   final _filter = TextEditingController();
+  String _day = DropdownOptions.empty;
 
   bool get _isEditing => _editingIndex != null;
   bool get _useCityState => widget.workspace.useCityStateField;
   bool get _canEdit => widget.workspace.canEditBands;
+
+  /// Approved Day labels from Settings (same list as Schedule Entry).
+  List<String> get _approvedDays =>
+      DayDateAlignment.meaningful(widget.workspace.days);
+
+  List<String> get _dayOptions {
+    final opts = DropdownOptions.withEmpty(_approvedDays);
+    final current = _day.trim();
+    // Keep a legacy/free-form value visible until the user picks an approved Day.
+    if (current.isNotEmpty && !opts.contains(current)) {
+      return [...opts, current];
+    }
+    return opts;
+  }
 
   /// File order stays as entered; alphabetical is display-only.
   List<int> get _bandsDisplayOrder {
@@ -157,7 +173,6 @@ class _BandsSectionState extends State<BandsSection> {
     _genre.dispose();
     _noteworthy.dispose();
     _priorYears.dispose();
-    _day.dispose();
     _description.dispose();
     _filter.dispose();
     super.dispose();
@@ -178,7 +193,7 @@ class _BandsSectionState extends State<BandsSection> {
     _genre.clear();
     _noteworthy.clear();
     _priorYears.clear();
-    _day.clear();
+    _day = DropdownOptions.empty;
     _description.clear();
     _discoverStatus = null;
     _discoverWarnings = null;
@@ -201,7 +216,7 @@ class _BandsSectionState extends State<BandsSection> {
     _genre.text = band.genre;
     _noteworthy.text = (band.fields['noteworthy'] ?? '').trim();
     _priorYears.text = (band.fields['priorYears'] ?? '').trim();
-    _day.text = band.day;
+    _day = band.day;
     _discoverStatus = null;
     _discoverWarnings = null;
     _discoverPickListUrl = null;
@@ -402,7 +417,7 @@ class _BandsSectionState extends State<BandsSection> {
           ? ' '
           : _noteworthy.text.trim(),
       'priorYears': _priorYears.text.trim(),
-      'Day': _day.text.trim(),
+      'Day': _day.trim(),
     };
     if (_useCityState) {
       fields['city'] = _city.text.trim();
@@ -1281,9 +1296,22 @@ class _BandsSectionState extends State<BandsSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextField(controller: _day),
-                  const HintText(
-                    'Optional. e.g. Pre, Day 1, Day 2. Multiple days: Pre;Day 1',
+                  PortalStringDropdown(
+                    value: _day,
+                    items: _dayOptions,
+                    enabled: _canEdit && _approvedDays.isNotEmpty,
+                    onChanged: _canEdit && _approvedDays.isNotEmpty
+                        ? (v) => setState(() {
+                            _day = v ?? DropdownOptions.empty;
+                          })
+                        : null,
+                  ),
+                  HintText(
+                    _approvedDays.isEmpty
+                        ? 'No Day choices yet. Add approved Day labels under '
+                            'Settings (Days), then return here.'
+                        : 'Optional. Choices come from Settings → Days '
+                            '(same list as Schedule Entry).',
                   ),
                 ],
               ),
