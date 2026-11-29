@@ -8,7 +8,11 @@ from pathlib import Path
 TOOLS_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS_ROOT))
 
-from reporting.reports.html_reports import format_number, format_table_cell
+from reporting.reports.html_reports import (
+    app_version_recency_sort_key,
+    format_number,
+    format_table_cell,
+)
 
 
 class NumberFormatTests(unittest.TestCase):
@@ -30,11 +34,11 @@ class NumberFormatTests(unittest.TestCase):
 
     def test_does_not_comma_format_version_numbers(self) -> None:
         self.assertEqual(
-            format_table_cell("20160801001", "iOS 70K Version"),
+            format_table_cell("20160801001", "iOS App Version"),
             "20160801001",
         )
         self.assertEqual(
-            format_table_cell("20160801001", "Android 70K Version"),
+            format_table_cell("20160801001", "Android App Version"),
             "20160801001",
         )
         self.assertEqual(
@@ -51,6 +55,33 @@ class NumberFormatTests(unittest.TestCase):
         self.assertEqual(format_table_cell("2000", "Band Count"), "2,000")
         self.assertEqual(format_table_cell("2019", "User Count"), "2,019")
         self.assertEqual(format_table_cell("2000", "2019"), "2,000")
+
+
+class AppVersionSortTests(unittest.TestCase):
+    def test_ignores_leading_digit_so_android_3_prefix_sorts_older(self) -> None:
+        versions = [
+            "302602253-70k",
+            "2026111802-70k",
+            "2026101101-70k",
+            "302603091-70k",
+            "2026111001-70k",
+        ]
+        ordered = sorted(versions, key=app_version_recency_sort_key, reverse=True)
+        self.assertEqual(
+            ordered,
+            [
+                "2026111802-70k",
+                "2026111001-70k",
+                "2026101101-70k",
+                "302603091-70k",
+                "302602253-70k",
+            ],
+        )
+
+    def test_ios_date_builds_latest_first(self) -> None:
+        versions = ["20261025002", "20261118002", "20261101002"]
+        ordered = sorted(versions, key=app_version_recency_sort_key, reverse=True)
+        self.assertEqual(ordered, ["20261118002", "20261101002", "20261025002"])
 
 
 if __name__ == "__main__":

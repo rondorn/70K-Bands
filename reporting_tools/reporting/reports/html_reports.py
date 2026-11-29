@@ -501,6 +501,19 @@ def is_year_column(header: str | None) -> bool:
     return "year" in tokens or "years" in tokens
 
 
+def app_version_recency_sort_key(version: str) -> str:
+    """Sort key for app build versions, latest → oldest.
+
+    Build ids are date-based (e.g. 20261118002). Some Android builds use a
+    leading digit that is not the year (e.g. 302602253-70k is older than
+    2026… builds). Ignore the first character so both platforms order by date.
+    """
+    v = (version or "").strip()
+    if len(v) <= 1:
+        return v
+    return v[1:]
+
+
 def format_table_cell(cell: object, header: str | None = None) -> str:
     """Escape a table cell. Comma-format counts, never years or version numbers."""
     text = str(cell)
@@ -662,7 +675,7 @@ def generate_html_content(csv_files: List[tuple[str, List[str], List[Dict[str, A
             'Monthly Usage': '📅',
             'Year Over Year': '📈',
             'OS Version': '⚙️',
-            '70K Version': '📲'
+            'App Version': '📲'
         }
         
         icon = icon_map.get(en_name or tab_name, '')
@@ -976,8 +989,8 @@ def generate_html_content(csv_files: List[tuple[str, List[str], List[Dict[str, A
             display_name = 'Platforms'
         elif filename == 'OS Version':
             display_name = 'OS Version'
-        elif filename == '70K Version':
-            display_name = '70K Version'
+        elif filename == 'App Version':
+            display_name = 'App Version'
         elif filename == 'Year Over Year':
             display_name = 'Year Over Year'
         else:
@@ -1074,7 +1087,7 @@ def generate_language_specific_html(csv_files: List[tuple[str, List[str], List[D
             'Monthly Usage': '📅',
             'Year Over Year': '📈',
             'OS Version': '⚙️',
-            '70K Version': '📲'
+            'App Version': '📲'
         }
         
         # Use en_name for icon lookup if available, otherwise use tab_name
@@ -1399,8 +1412,8 @@ def generate_language_specific_html(csv_files: List[tuple[str, List[str], List[D
             display_name = translations.get('Platforms', 'Platforms')
         elif filename == 'OS Version':
             display_name = translations.get('OS Version', 'OS Version')
-        elif filename == '70K Version':
-            display_name = translations.get('70K Version', '70K Version')
+        elif filename == 'App Version':
+            display_name = translations.get('App Version', 'App Version')
         else:
             display_name = format_title(filename)
         
@@ -2619,7 +2632,7 @@ def main_full(source: str = '70K_Bands', cutoff_days: int | None = None) -> None
         ])
     side_by_side_os_headers = ["iOS OS Version", "Count", "%", "Android OS Version", "Count", "%"]
 
-    # --- New Side-by-Side Table 2: 70k Version ---
+    # --- New Side-by-Side Table 2: App Version ---
     ios_70k_counts = {}
     android_70k_counts = {}
     for u in filtered_users:
@@ -2638,8 +2651,17 @@ def main_full(source: str = '70K_Bands', cutoff_days: int | None = None) -> None
     android_70k_list = [(ver, count) for ver, count in android_70k_counts.items() 
                         if ver.lower() != 'unknown' or count > 20]
     
-    ios_70k_list = sorted(ios_70k_list, key=lambda x: (-x[1], x[0]))
-    android_70k_list = sorted(android_70k_list, key=lambda x: (-x[1], x[0]))
+    # Latest → oldest by date portion (ignore leading digit; see app_version_recency_sort_key)
+    ios_70k_list = sorted(
+        ios_70k_list,
+        key=lambda x: app_version_recency_sort_key(x[0]),
+        reverse=True,
+    )
+    android_70k_list = sorted(
+        android_70k_list,
+        key=lambda x: app_version_recency_sort_key(x[0]),
+        reverse=True,
+    )
     total_ios_70k = sum(count for _, count in ios_70k_list)
     total_android_70k = sum(count for _, count in android_70k_list)
     max_len_70k = max(len(ios_70k_list), len(android_70k_list))
@@ -2655,7 +2677,7 @@ def main_full(source: str = '70K_Bands', cutoff_days: int | None = None) -> None
             ios_ver, str(ios_count) if ios_ver else '', ios_pct,
             android_ver, str(android_count) if android_ver else '', android_pct
         ])
-    side_by_side_70k_headers = ["iOS 70K Version", "Count", "%", "Android 70K Version", "Count", "%"]
+    side_by_side_70k_headers = ["iOS App Version", "Count", "%", "Android App Version", "Count", "%"]
 
     # --- Band Country Report ---
     # Process artist lineup data for country breakdown
@@ -3131,7 +3153,7 @@ def main_full(source: str = '70K_Bands', cutoff_days: int | None = None) -> None
         ("Monthly Usage", monthly_usage_headers, monthly_usage_rows, None),
         ("Year Over Year", yoy_headers, yoy_rows, None),
         ("OS Version", side_by_side_os_headers, side_by_side_os_rows, None),
-        ("70K Version", side_by_side_70k_headers, side_by_side_70k_rows, None),
+        ("App Version", side_by_side_70k_headers, side_by_side_70k_rows, None),
         ("Active Profiles", profile_headers, profile_rows, None),
     ]
 
