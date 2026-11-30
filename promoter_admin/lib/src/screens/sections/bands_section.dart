@@ -92,7 +92,9 @@ class _BandsSectionState extends State<BandsSection> {
   final _priorYears = TextEditingController();
   final _description = TextEditingController();
   final _filter = TextEditingController();
-  String _day = DropdownOptions.empty;
+
+  /// One or more Day dropdown values (empty string = unset). Duplicates disallowed.
+  List<String> _daySelections = [DropdownOptions.empty];
 
   bool get _isEditing => _editingIndex != null;
   bool get _useCityState => widget.workspace.useCityStateField;
@@ -102,14 +104,76 @@ class _BandsSectionState extends State<BandsSection> {
   List<String> get _approvedDays =>
       DayDateAlignment.meaningful(widget.workspace.days);
 
-  List<String> get _dayOptions {
-    final opts = DropdownOptions.withEmpty(_approvedDays);
-    final current = _day.trim();
-    // Keep a legacy/free-form value visible until the user picks an approved Day.
-    if (current.isNotEmpty && !opts.contains(current)) {
-      return [...opts, current];
+  /// Options for Day dropdown [index]: blank + approved labels not used elsewhere.
+  List<String> _dayOptionsFor(int index) {
+    final taken = <String>{
+      for (var i = 0; i < _daySelections.length; i++)
+        if (i != index && _daySelections[i].trim().isNotEmpty)
+          _daySelections[i].trim(),
+    };
+    final available = [
+      for (final day in _approvedDays)
+        if (!taken.contains(day)) day,
+    ];
+    return DropdownOptions.withEmpty(available);
+  }
+
+  String get _joinedDayField => DayDateAlignment.joinDayTokens(
+    _daySelections,
+    preferredOrder: _approvedDays,
+  );
+
+  /// Keep chosen Days in Settings → Days order; trailing blank only when adding.
+  void _syncDaySelectionsOrder({bool keepTrailingBlank = false}) {
+    final ordered = DayDateAlignment.orderDayTokens(
+      _daySelections,
+      preferredOrder: _approvedDays,
+    );
+    if (ordered.isEmpty) {
+      _daySelections = [DropdownOptions.empty];
+      return;
     }
-    return opts;
+    _daySelections = [
+      ...ordered,
+      if (keepTrailingBlank) DropdownOptions.empty,
+    ];
+  }
+
+  void _setDaySelection(int index, String? value) {
+    if (index < 0 || index >= _daySelections.length) return;
+    final next = value ?? DropdownOptions.empty;
+    if (next.trim().isNotEmpty) {
+      for (var i = 0; i < _daySelections.length; i++) {
+        if (i != index && _daySelections[i].trim() == next.trim()) {
+          return;
+        }
+      }
+    }
+    setState(() {
+      _daySelections[index] = next;
+      _syncDaySelectionsOrder();
+    });
+  }
+
+  void _addDaySelection() {
+    if (!_canEdit || _approvedDays.isEmpty) return;
+    final remaining = _approvedDays
+        .where(
+          (day) => !_daySelections.any((selected) => selected.trim() == day),
+        )
+        .toList();
+    if (remaining.isEmpty) return;
+    setState(() {
+      _syncDaySelectionsOrder(keepTrailingBlank: true);
+    });
+  }
+
+  void _removeDaySelection(int index) {
+    if (!_canEdit || _daySelections.length <= 1) return;
+    setState(() {
+      _daySelections.removeAt(index);
+      _syncDaySelectionsOrder();
+    });
   }
 
   /// File order stays as entered; alphabetical is display-only.
@@ -193,7 +257,7 @@ class _BandsSectionState extends State<BandsSection> {
     _genre.clear();
     _noteworthy.clear();
     _priorYears.clear();
-    _day = DropdownOptions.empty;
+    _daySelections = [DropdownOptions.empty];
     _description.clear();
     _discoverStatus = null;
     _discoverWarnings = null;
@@ -216,7 +280,13 @@ class _BandsSectionState extends State<BandsSection> {
     _genre.text = band.genre;
     _noteworthy.text = (band.fields['noteworthy'] ?? '').trim();
     _priorYears.text = (band.fields['priorYears'] ?? '').trim();
-    _day = band.day;
+    final days = DayDateAlignment.orderDayTokens(
+      DayDateAlignment.parseDayTokens(band.day),
+      preferredOrder: _approvedDays,
+    );
+    _daySelections = days.isEmpty
+        ? [DropdownOptions.empty]
+        : [...days];
     _discoverStatus = null;
     _discoverWarnings = null;
     _discoverPickListUrl = null;
@@ -417,7 +487,7 @@ class _BandsSectionState extends State<BandsSection> {
           ? ' '
           : _noteworthy.text.trim(),
       'priorYears': _priorYears.text.trim(),
-      'Day': _day.trim(),
+      'Day': _joinedDayField,
     };
     if (_useCityState) {
       fields['city'] = _city.text.trim();
@@ -919,7 +989,12 @@ class _BandsSectionState extends State<BandsSection> {
                                               adminTableText(_bands[i].genre),
                                             ),
                                             DataCell(
-                                              adminTableText(_bands[i].day),
+                                              adminTableText(
+                                                DayDateAlignment.displayDayTokens(
+                                                  _bands[i].day,
+                                                  preferredOrder: _approvedDays,
+                                                ),
+                                              ),
                                             ),
                                             DataCell(
                                               adminTableText(
@@ -1296,22 +1371,52 @@ class _BandsSectionState extends State<BandsSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PortalStringDropdown(
-                    value: _day,
-                    items: _dayOptions,
-                    enabled: _canEdit && _approvedDays.isNotEmpty,
-                    onChanged: _canEdit && _approvedDays.isNotEmpty
-                        ? (v) => setState(() {
-                            _day = v ?? DropdownOptions.empty;
-                          })
-                        : null,
-                  ),
+                  for (var i = 0; i < _daySelections.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: PortalStringDropdown(
+                            value: _daySelections[i],
+                            items: _dayOptionsFor(i),
+                            enabled: _canEdit && _approvedDays.isNotEmpty,
+                            onChanged: _canEdit && _approvedDays.isNotEmpty
+                                ? (v) => _setDaySelection(i, v)
+                                : null,
+                          ),
+                        ),
+                        if (_canEdit && _daySelections.length > 1) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Remove day',
+                            onPressed: () => _removeDaySelection(i),
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                        ],
+                        if (_canEdit &&
+                            i == _daySelections.length - 1 &&
+                            _daySelections[i].trim().isNotEmpty &&
+                            _daySelections
+                                    .where((d) => d.trim().isNotEmpty)
+                                    .length <
+                                _approvedDays.length) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Add another day',
+                            onPressed: _addDaySelection,
+                            icon: const Icon(Icons.add_circle_outline),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                   HintText(
                     _approvedDays.isEmpty
                         ? 'No Day choices yet. Add approved Day labels under '
                             'Settings (Days), then return here.'
                         : 'Optional. Choices come from Settings → Days '
-                            '(same list as Schedule Entry).',
+                            '(same list as Schedule Entry). Use + when a band '
+                            'plays more than one day (stored as Day 1;Day 2).',
                   ),
                 ],
               ),

@@ -180,6 +180,8 @@ Use **Day** when you know which festival day a band is tied to and there is **no
 
 Choose from the same **Days** list you set under **Settings** (also used for Schedule Entry) — for example `Pre`, `Day 1`, `Day 2`, `Post`, or a date such as `11/13`. Leave blank if you do not know yet.
 
+If a band plays more than one day (for example pre-fest and the main festival), use **+** next to Day to add another choice. Duplicates are not allowed. The lineup stores multiple days as `Day 1;Day 2` (apps show them as `Day 1, Day 2`).
+
 If the Day menu is empty, add your approved Day labels in **Settings → Days**, save configuration, then return to Artists.
 
 **Tips**

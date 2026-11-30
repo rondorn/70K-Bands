@@ -82,6 +82,59 @@ class DayDateAlignment {
   /// Preserve day label order; trim blanks only.
   static List<String> normalizeDays(Iterable<String> raw) => meaningful(raw);
 
+  /// Split artist Day on `;`, trim, drop empties (`Day 1;Day 2;` → `[Day 1, Day 2]`).
+  static List<String> parseDayTokens(String raw) {
+    if (raw.trim().isEmpty) return const [];
+    return [
+      for (final part in raw.split(';'))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
+  }
+
+  /// Sort Day tokens to match Settings → Days order ([preferredOrder]).
+  /// Labels missing from [preferredOrder] keep relative order at the end.
+  static List<String> orderDayTokens(
+    Iterable<String> tokens, {
+    List<String>? preferredOrder,
+  }) {
+    final meaningfulTokens = meaningful(tokens);
+    if (meaningfulTokens.isEmpty) return const [];
+    if (preferredOrder == null || preferredOrder.isEmpty) {
+      return meaningfulTokens;
+    }
+    final rank = <String, int>{
+      for (var i = 0; i < preferredOrder.length; i++) preferredOrder[i]: i,
+    };
+    final ordered = [...meaningfulTokens]
+      ..sort((a, b) {
+        final ai = rank[a];
+        final bi = rank[b];
+        if (ai != null && bi != null) return ai.compareTo(bi);
+        if (ai != null) return -1;
+        if (bi != null) return 1;
+        return a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    return ordered;
+  }
+
+  /// Join non-empty Day tokens with `;`, ordered by Settings → Days when given.
+  static String joinDayTokens(
+    Iterable<String> tokens, {
+    List<String>? preferredOrder,
+  }) {
+    return orderDayTokens(tokens, preferredOrder: preferredOrder).join(';');
+  }
+
+  /// User-facing artist Day (`Pre, Day 1`), ordered by Settings → Days when given.
+  static String displayDayTokens(
+    String raw, {
+    List<String>? preferredOrder,
+  }) =>
+      orderDayTokens(
+        parseDayTokens(raw),
+        preferredOrder: preferredOrder,
+      ).join(', ');
+
   /// True when each date is exactly one calendar day after the previous.
   static bool datesAreConsecutive(List<String> dates) {
     final list = meaningful(dates);

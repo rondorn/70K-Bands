@@ -203,4 +203,61 @@ Dirt,Blue Grape Music Stage,06/05/2026,Day 1,14:10,14:35,Show, , ,
     expect(hints.days, ['Day 1', 'Day 2']);
     expect(hints.dates, ['1/13/2027', '1/14/2027', '1/15/2027']);
   });
+
+  group('artist Day tokens', () {
+    test('parseDayTokens splits on semicolon', () {
+      expect(
+        DayDateAlignment.parseDayTokens('Day 1;Day 2;'),
+        ['Day 1', 'Day 2'],
+      );
+      expect(DayDateAlignment.parseDayTokens(''), isEmpty);
+      expect(DayDateAlignment.parseDayTokens('Pre'), ['Pre']);
+    });
+
+    test('joinDayTokens drops blanks and can follow Settings order', () {
+      expect(
+        DayDateAlignment.joinDayTokens(['Day 2', '', 'Pre', 'Day 1']),
+        'Day 2;Pre;Day 1',
+      );
+      expect(
+        DayDateAlignment.joinDayTokens(
+          ['Day 2', 'Pre', 'Day 1'],
+          preferredOrder: const ['Pre', 'Day 1', 'Day 2', 'Post'],
+        ),
+        'Pre;Day 1;Day 2',
+      );
+    });
+
+    test('displayDayTokens uses comma separation', () {
+      expect(
+        DayDateAlignment.displayDayTokens('Day 1;Day 2'),
+        'Day 1, Day 2',
+      );
+    });
+
+    test('order follows Settings → Days preference list', () {
+      const prefs = ['Pre', 'Day 1', 'Day 2', 'Day 3'];
+      expect(
+        DayDateAlignment.joinDayTokens(
+          ['Day 1', 'Pre'],
+          preferredOrder: prefs,
+        ),
+        'Pre;Day 1',
+      );
+      expect(
+        DayDateAlignment.displayDayTokens(
+          'Day 1;Pre',
+          preferredOrder: prefs,
+        ),
+        'Pre, Day 1',
+      );
+      expect(
+        DayDateAlignment.orderDayTokens(
+          ['Day 2', 'Pre', 'Day 1'],
+          preferredOrder: prefs,
+        ),
+        ['Pre', 'Day 1', 'Day 2'],
+      );
+    });
+  });
 }
