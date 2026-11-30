@@ -647,38 +647,107 @@ Future<void> promptForDesktopUpdate(
   GlobalKey<NavigatorState> navigatorKey,
 ) async {
   if (!desktopUpdatesSupported) return;
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(_promptWhenReady(navigatorKey));
-  });
-}
-
-Future<void> _promptWhenReady(GlobalKey<NavigatorState> navigatorKey) async {
-  for (var attempt = 0; attempt < 20; attempt++) {
-    final context = navigatorKey.currentContext;
-    if (context != null && context.mounted) {
-      await _runUpdatePrompt(context);
-      return;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-  }
-}
-
-Future<void> _runUpdatePrompt(BuildContext context) async {
   if (Platform.isMacOS &&
       macBundlePathFromExecutable(Platform.resolvedExecutable) == null) {
     return;
   }
   unawaited(_removeMacInstallLeftovers());
+  // Start the GitHub version lookup immediately so it overlaps first paint
+  // and Dropbox/workspace bootstrap instead of waiting for them.
+  final offerFuture = lookupDesktopUpdate();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_promptWhenReady(navigatorKey, offerFuture));
+  });
+}
+
+/// Manual check from Settings. Shows a dialog when already up to date.
+Future<void> checkDesktopUpdateNow(BuildContext context) async {
+  if (!desktopUpdatesSupported) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Updates are only available on Mac and Windows desktop builds.',
+          ),
+        ),
+      );
+    }
+    return;
+  }
+  if (Platform.isMacOS &&
+      macBundlePathFromExecutable(Platform.resolvedExecutable) == null) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Open the installed app from Applications to check for updates.',
+          ),
+        ),
+      );
+    }
+    return;
+  }
+  unawaited(_removeMacInstallLeftovers());
+  await _runUpdatePrompt(
+    context,
+    lookupDesktopUpdate(),
+    notifyIfCurrent: true,
+  );
+}
+
+Future<void> _promptWhenReady(
+  GlobalKey<NavigatorState> navigatorKey,
+  Future<DesktopUpdateOffer?> offerFuture,
+) async {
+  for (var attempt = 0; attempt < 40; attempt++) {
+    final context = navigatorKey.currentContext;
+    if (context != null && context.mounted) {
+      await _runUpdatePrompt(context, offerFuture);
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _runUpdatePrompt(
+  BuildContext context,
+  Future<DesktopUpdateOffer?> offerFuture, {
+  bool notifyIfCurrent = false,
+}) async {
   final DesktopUpdateOffer? offer;
   try {
-    offer = await lookupDesktopUpdate();
+    offer = await offerFuture;
   } catch (e) {
     if (context.mounted) {
       await _showUpdateError(context, e, title: 'Update check failed');
     }
     return;
   }
-  if (offer == null || !context.mounted) return;
+  if (!context.mounted) return;
+  if (offer == null) {
+    if (notifyIfCurrent) {
+      final current = await _currentVersion();
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: AppColors.panel,
+          title: const Text('Up to date'),
+          content: Text(
+            'You already have the latest version of ${AppBrand.name} '
+            '(${current.label}).',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+    return;
+  }
   final ready = offer;
   final accepted = await showDialog<bool>(
     context: context,

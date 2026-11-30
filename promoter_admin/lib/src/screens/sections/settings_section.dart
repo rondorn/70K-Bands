@@ -15,6 +15,8 @@ import 'package:promoter_admin/src/services/promote_service.dart';
 import 'package:promoter_admin/src/services/publish_status_service.dart';
 import 'package:promoter_admin/src/services/day_date_alignment.dart';
 import 'package:promoter_admin/src/services/description_map_service.dart';
+import 'package:promoter_admin/src/services/desktop_update_stub.dart'
+    if (dart.library.io) 'package:promoter_admin/src/services/desktop_update.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/services/emergency_local_mode_support.dart';
 import 'package:promoter_admin/src/services/local_content_store.dart';
@@ -2288,6 +2290,13 @@ class _SettingsSectionState extends State<SettingsSection> {
                               ? null
                               : () => widget.onShowPromote(true),
                           child: const Text('Publish to Production…'),
+                        ),
+                      if (desktopUpdatesSupported)
+                        OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => checkDesktopUpdateNow(context),
+                          child: const Text('Check for updates'),
                         ),
                     ],
                   ),

@@ -82,6 +82,8 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
   @override
   void initState() {
     super.initState();
+    // Version check must not wait on Dropbox / workspace bootstrap.
+    _startDesktopUpdateCheck();
     _bootstrap();
   }
 
@@ -106,7 +108,6 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
       _dropboxConnected = connected;
       _dropboxLabel = label;
     });
-    _startDesktopUpdateCheck();
     if (connected) {
       unawaited(_refreshFestivalDataOnLaunch(registry));
     }
