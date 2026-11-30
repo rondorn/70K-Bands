@@ -172,59 +172,42 @@ class MonthlyUsageTracker:
         with self.history_file.open("w", encoding="utf-8") as handle:
             json.dump(self.history_data, handle, indent=2)
 
-    def _platform_counts_for_date(self, target_date: datetime) -> tuple[int, dict[str, int]]:
-        start = target_date.replace(hour=0, minute=0, second=0, microsecond=0)
-        end = target_date.replace(hour=23, minute=59, second=59, microsecond=999999)
-        platforms = {"iOS": 0, "Android": 0}
-        total = 0
-
-        source_users = self.users
-        if not source_users and self.config.user_data_csv.exists():
-            source_users = []
-            with self.config.user_data_csv.open(encoding="utf-8") as handle:
-                reader = csv.DictReader(handle)
-                reader.fieldnames = [fn.strip() for fn in reader.fieldnames or []]
-                for row in reader:
-                    source_users.append(
-                        UserRecord(
-                            num_bands_ranked=0,
-                            num_shows_marked=0,
-                            country=row.get("country", ""),
-                            language=row.get("language", ""),
-                            last_launch=row.get("last launch", ""),
-                            platform=row.get("platform", ""),
-                            userid=row.get("userid", ""),
-                            os_version=row.get("osVersion", ""),
-                            app_version=row.get("70kVersion", ""),
-                            active_profiles=row.get("activeProfiles", ""),
-                        )
+    def _load_users(self) -> list[UserRecord]:
+        if self.users:
+            return self.users
+        if not self.config.user_data_csv.exists():
+            return []
+        loaded: list[UserRecord] = []
+        with self.config.user_data_csv.open(encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            reader.fieldnames = [fn.strip() for fn in reader.fieldnames or []]
+            for row in reader:
+                loaded.append(
+                    UserRecord(
+                        num_bands_ranked=0,
+                        num_shows_marked=0,
+                        country=row.get("country", ""),
+                        language=row.get("language", ""),
+                        last_launch=row.get("last launch", ""),
+                        platform=row.get("platform", ""),
+                        userid=row.get("userid", ""),
+                        os_version=row.get("osVersion", ""),
+                        app_version=row.get("70kVersion", ""),
+                        active_profiles=row.get("activeProfiles", ""),
                     )
-
-        for user in source_users:
-            try:
-                last_launch = datetime.strptime(user.last_launch, "%Y-%m-%d %H:%M:%S")
-            except ValueError:
-                continue
-            if start <= last_launch <= end:
-                total += 1
-                platform = user.platform.strip()
-                if platform in platforms:
-                    platforms[platform] += 1
-        return total, platforms
+                )
+        return loaded
 
     def update_monthly_usage(self) -> None:
-        month_key = datetime.now().strftime("%Y-%m")
-        max_users = 0
-        max_platforms = {"iOS": 0, "Android": 0}
-
-        for offset in range(31):
-            target = datetime.now() - timedelta(days=offset)
-            if target.strftime("%Y-%m") != month_key:
-                continue
-            active, platforms = self._platform_counts_for_date(target)
-            if active > max_users:
-                max_users = active
-                max_platforms = platforms
+        """High-water the same trailing-30-day Platforms total used by Year Over Year."""
+        now = datetime.now()
+        month_key = now.strftime("%Y-%m")
+        window_days = self.config.active_user_days or YEARLY_ROLLING_ACTIVE_DAYS
+        max_users, max_platforms = count_active_users_by_platform(
+            self._load_users(),
+            window_days=window_days,
+            now=now,
+        )
 
         existing = self.history_data.get(month_key, {})
         existing_max = existing.get("max_users", 0)
@@ -234,7 +217,10 @@ class MonthlyUsageTracker:
                 "ios": max_platforms.get("iOS", 0),
                 "android": max_platforms.get("Android", 0),
             }
-            print(f"Updated monthly usage for {month_key}: max_users={max_users}")
+            print(
+                f"Updated monthly usage for {month_key}: "
+                f"max_users={max_users} ({window_days}-day active)"
+            )
 
         self._clean_old_history()
         self._save_history()
@@ -245,15 +231,27 @@ class MonthlyUsageTracker:
             del self.history_data[key]
 
     def get_monthly_usage_data(self) -> Tuple[List[str], List[List[str]]]:
+        """Monthly table using YoY archive totals (highest 30-day count per month).
+
+        Platform mix comes from monthly history when present (same trailing-window
+        snapshot once update_monthly_usage has run with the new metric).
+        """
         headers = ["Month", "iOS %", "Android %", "Total Users"]
+        archive_totals = load_monthly_archive_totals(self.config.output_dir)
+        month_keys = sorted(
+            set(archive_totals) | set(self.history_data),
+            reverse=True,
+        )[:DISPLAY_MONTHS]
+
         rows: list[list[str]] = []
-        for month_key in sorted(self.history_data.keys(), reverse=True)[:DISPLAY_MONTHS]:
-            entry = self.history_data[month_key]
-            total = entry.get("max_users", 0)
+        for month_key in month_keys:
+            entry = self.history_data.get(month_key, {})
+            total = archive_totals.get(month_key, entry.get("max_users", 0))
             ios = entry.get("ios", 0)
             android = entry.get("android", 0)
-            ios_pct = (ios / total * 100) if total else 0
-            android_pct = (android / total * 100) if total else 0
+            platform_total = ios + android
+            ios_pct = (ios / platform_total * 100) if platform_total else 0
+            android_pct = (android / platform_total * 100) if platform_total else 0
             try:
                 month_label = datetime.strptime(month_key, "%Y-%m").strftime("%b %Y")
             except ValueError:
@@ -261,20 +259,20 @@ class MonthlyUsageTracker:
             rows.append(
                 [
                     month_label,
-                    f"{ios_pct:.1f}%",
-                    f"{android_pct:.1f}%",
+                    f"{ios_pct:.1f}%" if platform_total else "",
+                    f"{android_pct:.1f}%" if platform_total else "",
                     str(total),
                 ]
             )
         return headers, rows
 
 
-def count_active_users_for_report(
+def count_active_users_by_platform(
     users: list[UserRecord],
     window_days: int = YEARLY_ROLLING_ACTIVE_DAYS,
     now: datetime | None = None,
-) -> int:
-    """Same total as the Platforms tab: unique users with last launch in the last N days.
+) -> tuple[int, dict[str, int]]:
+    """Platforms-tab total plus iOS/Android split for the trailing N-day window.
 
     lastLaunch is stored in UTC. Do not require launch <= local now, or today's
     UTC afternoon users are dropped while still counted on Platforms.
@@ -293,7 +291,32 @@ def count_active_users_for_report(
         user_id = (user.userid or "").strip()
         if user_id and user_id not in unique_ids:
             unique_ids[user_id] = user
-    return len(unique_ids)
+
+    platforms = {"iOS": 0, "Android": 0}
+    for user in unique_ids.values():
+        platform = (user.platform or "").strip()
+        if platform in platforms:
+            platforms[platform] += 1
+    return len(unique_ids), platforms
+
+
+def count_active_users_for_report(
+    users: list[UserRecord],
+    window_days: int = YEARLY_ROLLING_ACTIVE_DAYS,
+    now: datetime | None = None,
+) -> int:
+    """Same total as the Platforms tab: unique users with last launch in the last N days."""
+    total, _platforms = count_active_users_by_platform(users, window_days, now)
+    return total
+
+
+def load_monthly_archive_totals(output_dir: Path) -> dict[str, int]:
+    """Map YYYY-MM -> highest trailing-30-day count from yearly App_Data archives."""
+    totals: dict[str, int] = {}
+    for year, path in discover_app_data_archives(output_dir):
+        for month, count in load_app_data_archive(path).items():
+            totals[f"{year}-{month:02d}"] = count
+    return totals
 
 
 def yearly_app_data_path(output_dir: Path, year: int) -> Path:
