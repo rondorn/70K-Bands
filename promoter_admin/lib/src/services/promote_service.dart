@@ -561,12 +561,21 @@ class PromoteService {
     final label = festivalName.trim().isEmpty
         ? 'the festival'
         : festivalName.trim();
-    final buffer = StringBuffer(
-      'The following bands have just been added to $label!\n',
-    );
-    for (final name in bands) {
+    final names = bands
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toList();
+    if (names.isEmpty) {
+      return '';
+    }
+    if (names.length == 1) {
+      return '${names.first} has just been added to $label';
+    }
+    final buffer = StringBuffer();
+    for (final name in names) {
       buffer.writeln(name);
     }
+    buffer.write('have just been added to $label');
     return buffer.toString();
   }
 

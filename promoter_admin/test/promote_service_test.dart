@@ -120,15 +120,25 @@ void main() {
     );
   });
 
-  test('bandAnnouncementText is plain text list', () {
+  test('bandAnnouncementText leads with the band for a single add', () {
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'Milwaukee Metalfest',
+        bands: ['Overkill'],
+      ),
+      'Overkill has just been added to Milwaukee Metalfest',
+    );
+  });
+
+  test('bandAnnouncementText lists bands first for multiple adds', () {
     expect(
       PromoteService.bandAnnouncementText(
         festivalName: 'MDF',
         bands: ['Band A', 'Band B'],
       ),
-      'The following bands have just been added to MDF!\n'
       'Band A\n'
-      'Band B\n',
+      'Band B\n'
+      'have just been added to MDF',
     );
   });
 
