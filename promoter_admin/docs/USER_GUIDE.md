@@ -536,12 +536,12 @@ The orange **Ready to publish** badge means Testing has changes that are not pub
 
 1. Check Testing in the **fan app** (Advanced → Testing).
 2. Open **Publish** and read the preview and **What will change in Production**.
-3. Note **bands that will be announced** (new vs already live).
+3. Note **bands that will be announced** (additions and removals). Uncheck **Additions** or **Removals** to keep that whole group out of the push.
 4. Confirm only when sure — attendees may see or receive changes quickly; recovery is possible but not instant.
 
-### When new bands notify fans
+### When lineup changes notify fans
 
-If your festival uses announcements and you can edit artists, publishing **new** bands (on a **separate** lineup file) can queue a push like “these bands were just added.” Removals are **not** auto-announced. Everyone with the festival app can get that push — spell-check names and preview the list.
+If your festival uses announcements and you can edit artists, publishing **added or removed** bands (on a **separate** lineup file) can queue one push. Additions are listed first, then removals. On the Publish screen, uncheck **Additions** or **Removals** to leave that whole group out of the message. Everyone with the festival app can get that push — spell-check names and read the announcement preview.
 
 **Recent alerts** on the Publish screen shows pending vs sent.
 

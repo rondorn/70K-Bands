@@ -65,7 +65,7 @@ class FestivalWorkspace {
   final String testingPointerUrl;
   final String productionPointerUrl;
 
-  /// Dropbox folder share link for band-add announcement `.pending` files.
+  /// Dropbox folder share link for lineup announcement `.pending` files.
   /// Pasted manually in Settings (not created by festival bootstrap).
   final String alertFolderUrl;
 

@@ -35,6 +35,10 @@ class PromoteDiff {
     this.testingYear = '',
     this.productionYear = '',
     this.addedBandNames = const [],
+    this.removedBandNames = const [],
+    this.announcedAddedBandNames = const [],
+    this.announcedRemovedBandNames = const [],
+    this.announcementBody = '',
     this.artistsShared = false,
     this.scheduleShared = false,
     this.mapShared = false,
@@ -56,6 +60,15 @@ class PromoteDiff {
   String testingYear;
   String productionYear;
   List<String> addedBandNames;
+  List<String> removedBandNames;
+
+  /// Names actually written into the queued announcement (after checkboxes).
+  List<String> announcedAddedBandNames;
+  List<String> announcedRemovedBandNames;
+
+  /// Body of the queued announcement, empty when nothing was queued.
+  String announcementBody;
+
   bool artistsShared;
   bool scheduleShared;
   bool mapShared;
@@ -111,6 +124,45 @@ class PromoteDiff {
       ...messages,
     ]);
     return lines;
+  }
+}
+
+/// Additions and removals the operator left checked on the Publish screen.
+///
+/// The check is for the whole group. An unchecked group is omitted entirely.
+class BandAnnouncementSelection {
+  const BandAnnouncementSelection({
+    this.addedNames = const [],
+    this.removedNames = const [],
+  });
+
+  final List<String> addedNames;
+  final List<String> removedNames;
+
+  static const addedKind = 'added';
+  static const removedKind = 'removed';
+
+  static bool isGroupChecked(Set<String> unchecked, String kind) =>
+      !unchecked.contains(kind);
+
+  static List<String> checkedNames(
+    List<String> names,
+    Set<String> unchecked,
+    String kind,
+  ) {
+    if (!isGroupChecked(unchecked, kind)) return const [];
+    return names;
+  }
+
+  factory BandAnnouncementSelection.fromUnchecked({
+    required List<String> addedNames,
+    required List<String> removedNames,
+    required Set<String> unchecked,
+  }) {
+    return BandAnnouncementSelection(
+      addedNames: checkedNames(addedNames, unchecked, addedKind),
+      removedNames: checkedNames(removedNames, unchecked, removedKind),
+    );
   }
 }
 
@@ -309,17 +361,61 @@ class PromoteService {
     required String testingCsv,
     required String productionCsv,
   }) {
-    final testing = PointerService.parseLineupCsv(testingCsv);
-    final production = PointerService.parseLineupCsv(productionCsv);
-    final prodKeys = {for (final b in production) b.name.toLowerCase()};
-    final added = <String>[];
-    for (final b in testing) {
-      if (!prodKeys.contains(b.name.toLowerCase())) {
-        added.add(b.name);
+    return _bandsOnlyIn(presentCsv: testingCsv, absentCsv: productionCsv);
+  }
+
+  /// Band names present in [productionCsv] but not in [testingCsv] (case-insensitive).
+  static List<String> removedBandsFromCsv({
+    required String testingCsv,
+    required String productionCsv,
+  }) {
+    return _bandsOnlyIn(presentCsv: productionCsv, absentCsv: testingCsv);
+  }
+
+  static List<String> _bandsOnlyIn({
+    required String presentCsv,
+    required String absentCsv,
+  }) {
+    final present = PointerService.parseLineupCsv(presentCsv);
+    final absent = PointerService.parseLineupCsv(absentCsv);
+    final absentKeys = {for (final b in absent) b.name.toLowerCase()};
+    final names = <String>[];
+    for (final b in present) {
+      if (!absentKeys.contains(b.name.toLowerCase())) {
+        names.add(b.name);
       }
     }
-    added.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    return added;
+    names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return names;
+  }
+
+  /// Detected names whose trimmed lowercase form is in [selected].
+  /// Keeps detected spelling and order.
+  static List<String> namesSelectedForAnnouncement({
+    required List<String> detected,
+    required List<String> selected,
+  }) {
+    final wanted = <String>{
+      for (final name in selected)
+        if (name.trim().isNotEmpty) name.trim().toLowerCase(),
+    };
+    return [
+      for (final name in detected)
+        if (wanted.contains(name.trim().toLowerCase())) name,
+    ];
+  }
+
+  /// "1 addition", "2 additions and 1 removal", or "no lineup changes".
+  static String lineupChangePhrase({int added = 0, int removed = 0}) {
+    final parts = <String>[];
+    if (added > 0) {
+      parts.add('$added addition${added == 1 ? '' : 's'}');
+    }
+    if (removed > 0) {
+      parts.add('$removed removal${removed == 1 ? '' : 's'}');
+    }
+    if (parts.isEmpty) return 'no lineup changes';
+    return parts.join(' and ');
   }
 
   static String _bandFingerprint(BandRow band) {
@@ -554,29 +650,42 @@ class PromoteService {
     return lines;
   }
 
+  /// Short push body. Band names lead. Additions come before removals.
+  ///
+  /// One band stays on the same line as its verb. Several bands are listed
+  /// one per line, then the verb. A mixed change names the festival once,
+  /// on the removal clause.
   static String bandAnnouncementText({
     required String festivalName,
-    required List<String> bands,
+    List<String> added = const [],
+    List<String> removed = const [],
   }) {
     final label = festivalName.trim().isEmpty
         ? 'the festival'
         : festivalName.trim();
-    final names = bands
-        .map((name) => name.trim())
-        .where((name) => name.isNotEmpty)
-        .toList();
-    if (names.isEmpty) {
-      return '';
+    final adds = _cleanBandNames(added);
+    final removes = _cleanBandNames(removed);
+    if (adds.isEmpty && removes.isEmpty) return '';
+    if (removes.isEmpty) {
+      return _announcementClause(adds, 'added to $label');
     }
-    if (names.length == 1) {
-      return '${names.first} has just been added to $label';
+    if (adds.isEmpty) {
+      return _announcementClause(removes, 'removed from $label');
     }
-    final buffer = StringBuffer();
-    for (final name in names) {
-      buffer.writeln(name);
-    }
-    buffer.write('have just been added to $label');
-    return buffer.toString();
+    return '${_announcementClause(adds, 'added')}\n'
+        '${_announcementClause(removes, 'removed from $label')}';
+  }
+
+  static List<String> _cleanBandNames(List<String> names) {
+    return [
+      for (final name in names)
+        if (name.trim().isNotEmpty) name.trim(),
+    ];
+  }
+
+  static String _announcementClause(List<String> names, String verb) {
+    if (names.length == 1) return '${names.first} $verb';
+    return '${names.join('\n')}\n$verb';
   }
 
   /// `bandAnnouncements-YYYY-MM-DD-HH-MM-SS.pending`
@@ -740,6 +849,10 @@ class PromoteService {
           testingCsv: bands.testing!,
           productionCsv: bands.production!,
         );
+        diff.removedBandNames = removedBandsFromCsv(
+          testingCsv: bands.testing!,
+          productionCsv: bands.production!,
+        );
         if (diff.bandsContentDiffer && !diff.artistsShared) {
           diff.changeDetailLines.addAll(
             bandChangeDetailLines(
@@ -748,10 +861,11 @@ class PromoteService {
             ),
           );
         }
-        if (diff.addedBandNames.isNotEmpty) {
+        if (diff.addedBandNames.isNotEmpty ||
+            diff.removedBandNames.isNotEmpty) {
           diff.messages.add(
-            '${diff.addedBandNames.length} new band(s) vs production target '
-            '(will be announced if alert folder is configured).',
+            '${lineupChangePhrase(added: diff.addedBandNames.length, removed: diff.removedBandNames.length)} '
+            'vs production.',
           );
         }
       }
@@ -858,7 +972,13 @@ class PromoteService {
   /// Current URLs.
   ///
   /// Only promotes files the workspace can edit (bands / schedule / map).
-  Future<PromoteDiff> promote(FestivalWorkspace workspace) async {
+  ///
+  /// When [announcement] is set, only those checked names are queued.
+  /// Null announces every addition and removal detected at publish time.
+  Future<PromoteDiff> promote(
+    FestivalWorkspace workspace, {
+    BandAnnouncementSelection? announcement,
+  }) async {
     final testingUrl = workspace.testingPointerUrl.trim();
     final productionUrl = workspace.productionPointerUrl.trim();
     if (testingUrl.isEmpty) {
@@ -987,13 +1107,34 @@ class PromoteService {
     if (lineupPromoted &&
         testingLineupText != null &&
         productionLineupBeforeText != null) {
-      final added = addedBandsFromCsv(
+      final detectedAdded = addedBandsFromCsv(
         testingCsv: testingLineupText,
         productionCsv: productionLineupBeforeText,
       );
-      diff.addedBandNames = added;
-      if (added.isNotEmpty) {
-        await _enqueueBandAnnouncement(workspace, diff, added);
+      final detectedRemoved = removedBandsFromCsv(
+        testingCsv: testingLineupText,
+        productionCsv: productionLineupBeforeText,
+      );
+      diff.addedBandNames = detectedAdded;
+      diff.removedBandNames = detectedRemoved;
+      final added = announcement == null
+          ? detectedAdded
+          : namesSelectedForAnnouncement(
+              detected: detectedAdded,
+              selected: announcement.addedNames,
+            );
+      final removed = announcement == null
+          ? detectedRemoved
+          : namesSelectedForAnnouncement(
+              detected: detectedRemoved,
+              selected: announcement.removedNames,
+            );
+      if (added.isNotEmpty || removed.isNotEmpty) {
+        await _enqueueBandAnnouncement(workspace, diff, added, removed);
+      } else if (detectedAdded.isNotEmpty || detectedRemoved.isNotEmpty) {
+        diff.messages.add(
+          'Band announcement skipped: no checked lineup changes to announce.',
+        );
       }
     }
 
@@ -1069,26 +1210,31 @@ class PromoteService {
     FestivalWorkspace workspace,
     PromoteDiff diff,
     List<String> addedBands,
+    List<String> removedBands,
   ) async {
+    final phrase = lineupChangePhrase(
+      added: addedBands.length,
+      removed: removedBands.length,
+    );
     final folderUrl = workspace.alertFolderUrl.trim();
     if (folderUrl.isEmpty) {
       diff.messages.add(
-        'Band announcement skipped: no alert folder URL in Settings '
-        '(${addedBands.length} new band(s)).',
+        'Band announcement skipped: no alert folder URL in Settings ($phrase).',
       );
       return;
     }
     if (!workspace.canEditAlerts) {
       diff.messages.add(
         'Band announcement skipped: no write access to alert folder '
-        '(${addedBands.length} new band(s)). Fix access in Settings.',
+        '($phrase). Fix access in Settings.',
       );
       return;
     }
 
     final body = bandAnnouncementText(
       festivalName: workspace.festivalName,
-      bands: addedBands,
+      added: addedBands,
+      removed: removedBands,
     );
     final fileName = bandAnnouncementPendingFileName(DateTime.now());
     try {
@@ -1097,13 +1243,12 @@ class PromoteService {
         fileName: fileName,
         text: body,
       );
-      diff.messages.add(
-        'Queued band announcement ($fileName) for ${addedBands.length} new band(s).',
-      );
+      diff.announcedAddedBandNames = addedBands;
+      diff.announcedRemovedBandNames = removedBands;
+      diff.announcementBody = body;
+      diff.messages.add('Queued band announcement ($fileName) for $phrase.');
     } catch (e) {
-      diff.messages.add(
-        'Failed to queue band announcement for ${addedBands.length} new band(s): $e',
-      );
+      diff.messages.add('Failed to queue band announcement for $phrase: $e');
     }
   }
 

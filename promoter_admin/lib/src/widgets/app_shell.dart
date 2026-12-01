@@ -564,7 +564,6 @@ class _NavBar extends StatelessWidget {
             _NavLink(
               label: 'Publish',
               compact: compact,
-              secondary: true,
               selected:
                   section == AppSection.settings && settingsPromoteSelected,
               emphasized: publishNavHighlight,

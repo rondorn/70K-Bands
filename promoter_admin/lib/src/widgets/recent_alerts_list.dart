@@ -44,7 +44,7 @@ class AlertQueueItem {
   String get kindLabel {
     switch (kind) {
       case AlertQueueKind.bandAnnouncement:
-        return 'Band add';
+        return 'Lineup';
       case AlertQueueKind.custom:
         return 'Custom';
       case AlertQueueKind.other:

@@ -1741,7 +1741,7 @@ class _SettingsSectionState extends State<SettingsSection> {
                       ),
                     ),
                     const HintText(
-                      'Dropbox folder for band-add and custom push `.pending` files. '
+                      'Dropbox folder for lineup and custom push `.pending` files. '
                       'New festivals get /{Festival name}_Alert_Files at Dropbox root. '
                       'Save requires write access when set. Update '
                       'message_queue.config.yaml dropbox_dir to the matching local sync path.',
@@ -2410,6 +2410,62 @@ class _PromotePanelState extends State<_PromotePanel> {
   bool _promoting = false;
   int _alertsRefreshToken = 0;
 
+  /// `added` and/or `removed` when that whole group is left out of the push.
+  final Set<String> _uncheckedAnnounce = <String>{};
+
+  bool get _canChooseAnnouncement {
+    final diff = _diff;
+    if (diff == null) return false;
+    if (!widget.workspace.canEditBands) return false;
+    if (widget.workspace.alertFolderUrl.trim().isEmpty) return false;
+    return diff.addedBandNames.isNotEmpty || diff.removedBandNames.isNotEmpty;
+  }
+
+  void _setAnnounceChecked(String kind, bool checked) {
+    setState(() {
+      if (checked) {
+        _uncheckedAnnounce.remove(kind);
+      } else {
+        _uncheckedAnnounce.add(kind);
+      }
+    });
+  }
+
+  BandAnnouncementSelection _announceSelection() {
+    final diff = _diff;
+    return BandAnnouncementSelection.fromUnchecked(
+      addedNames: diff?.addedBandNames ?? const [],
+      removedNames: diff?.removedBandNames ?? const [],
+      unchecked: _uncheckedAnnounce,
+    );
+  }
+
+  void _applyConfirmedSelection(BandAnnouncementSelection selection) {
+    final diff = _diff;
+    if (diff == null) return;
+    void mark(bool hadNames, bool kept, String kind) {
+      if (!hadNames) return;
+      if (kept) {
+        _uncheckedAnnounce.remove(kind);
+      } else {
+        _uncheckedAnnounce.add(kind);
+      }
+    }
+
+    setState(() {
+      mark(
+        diff.addedBandNames.isNotEmpty,
+        selection.addedNames.isNotEmpty,
+        BandAnnouncementSelection.addedKind,
+      );
+      mark(
+        diff.removedBandNames.isNotEmpty,
+        selection.removedNames.isNotEmpty,
+        BandAnnouncementSelection.removedKind,
+      );
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -2498,11 +2554,16 @@ class _PromotePanelState extends State<_PromotePanel> {
       await widget.onConnectDropbox();
       return;
     }
-    final ok = await showDialog<bool>(
+    final chooseAnnouncement = _canChooseAnnouncement;
+    final applySelection =
+        widget.workspace.canEditBands &&
+        widget.workspace.alertFolderUrl.trim().isNotEmpty;
+    final confirmed = await showDialog<BandAnnouncementSelection>(
       context: context,
       barrierDismissible: false,
       builder: (context) => _PromoteConfirmDialog(
         festivalName: widget.workspace.displayName,
+        announcementFestivalName: widget.workspace.festivalName,
         diff: _diff,
         canEditBands: widget.workspace.canEditBands,
         canEditSchedule: widget.workspace.canEditSchedule,
@@ -2510,9 +2571,14 @@ class _PromotePanelState extends State<_PromotePanel> {
         alertFolderConfigured: widget.workspace.alertFolderUrl
             .trim()
             .isNotEmpty,
+        chooseAnnouncement: chooseAnnouncement,
+        initiallyUnchecked: _uncheckedAnnounce,
       ),
     );
-    if (ok != true || !mounted) return;
+    if (confirmed == null || !mounted) return;
+    if (chooseAnnouncement) {
+      _applyConfirmedSelection(confirmed);
+    }
 
     setState(() {
       _promoting = true;
@@ -2522,15 +2588,19 @@ class _PromotePanelState extends State<_PromotePanel> {
     try {
       await _flushTestingCsvs();
       setState(() => _status = 'Publishing…');
-      final diff = await _promote.promote(widget.workspace);
+      final diff = await _promote.promote(
+        widget.workspace,
+        announcement: applySelection ? confirmed : null,
+      );
       if (!mounted) return;
 
       final alertQueued = diff.messages.any(
         (m) => m.contains('Queued band announcement'),
       );
       final status = alertQueued
-          ? 'Published to Production. Queued push for ${diff.addedBandNames.length} '
-                'new band(s) — ALL app users will see that announcement when it sends. '
+          ? 'Published to Production. Queued push for '
+                '${PromoteService.lineupChangePhrase(added: diff.announcedAddedBandNames.length, removed: diff.announcedRemovedBandNames.length)} '
+                '— ALL app users will see that announcement when it sends. '
                 'Processing can take up to 10 minutes.'
           : 'Published to Production.';
 
@@ -2600,6 +2670,13 @@ class _PromotePanelState extends State<_PromotePanel> {
     final testingYear = _diff?.testingYear.trim() ?? '';
     final productionYear = _diff?.productionYear.trim() ?? '';
     final alertFolder = workspace.alertFolderUrl.trim();
+    final announceSelection = _announceSelection();
+    final lineupChanges =
+        (_diff?.addedBandNames.isNotEmpty ?? false) ||
+        (_diff?.removedBandNames.isNotEmpty ?? false);
+    final willAnnounce =
+        announceSelection.addedNames.isNotEmpty ||
+        announceSelection.removedNames.isNotEmpty;
 
     return SingleChildScrollView(
       child: PortalPanel(
@@ -2640,23 +2717,19 @@ class _PromotePanelState extends State<_PromotePanel> {
             ],
             if (workspace.canEditBands && alertFolder.isNotEmpty) ...[
               const SizedBox(height: 12),
-              if ((_diff?.addedBandNames.isNotEmpty ?? false))
-                StatusBanner(
-                  text:
-                      'This publish will announce ${_diff!.addedBandNames.length} '
-                      'new band(s) to ALL festival app users. Review the list in '
-                      'the confirmation dialog before publishing — there is no '
-                      'clawing that push back once it is sent.',
-                  isError: true,
-                )
-              else
-                const StatusBanner(
-                  text:
-                      'If this publish adds new bands, a push notification listing those '
-                      'bands goes to ALL users of the festival app. There is no clawing '
-                      'that message back once it is sent.',
-                  isError: true,
-                ),
+              StatusBanner(
+                text: lineupChanges
+                    ? (willAnnounce
+                          ? 'This publish will announce '
+                                '${PromoteService.lineupChangePhrase(added: announceSelection.addedNames.length, removed: announceSelection.removedNames.length)} '
+                                'to ALL festival app users. Uncheck Additions or Removals to leave that group out. '
+                                'There is no clawing that push back once it is sent.'
+                          : 'No announcement group is checked, so this publish will not queue a lineup announcement. The lineup changes still publish to Production.')
+                    : 'If this publish adds or removes bands, a push listing those '
+                          'bands goes to ALL users of the festival app. There is no clawing '
+                          'that message back once it is sent.',
+                isError: !lineupChanges || willAnnounce,
+              ),
             ],
             const SizedBox(height: 16),
             if (_status != null) StatusBanner(text: _status!),
@@ -2743,27 +2816,15 @@ class _PromotePanelState extends State<_PromotePanel> {
               ],
               if (workspace.canEditBands &&
                   alertFolder.isNotEmpty &&
-                  _diff!.addedBandNames.isNotEmpty) ...[
+                  lineupChanges) ...[
                 const SizedBox(height: 12),
-                const Text(
-                  'Bands that will be announced:',
-                  style: TextStyle(
-                    color: AppColors.label,
-                    fontWeight: FontWeight.w600,
-                  ),
+                _LineupAnnouncementPicker(
+                  festivalName: workspace.festivalName,
+                  addedNames: _diff!.addedBandNames,
+                  removedNames: _diff!.removedBandNames,
+                  unchecked: _uncheckedAnnounce,
+                  onChanged: _setAnnounceChecked,
                 ),
-                const SizedBox(height: 6),
-                for (final name in _diff!.addedBandNames)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '• $name',
-                      style: const TextStyle(
-                        color: AppColors.heading,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
               ],
             ],
             const SizedBox(height: 16),
@@ -2811,6 +2872,118 @@ class _PromotePanelState extends State<_PromotePanel> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LineupAnnouncementPicker extends StatelessWidget {
+  const _LineupAnnouncementPicker({
+    required this.festivalName,
+    required this.addedNames,
+    required this.removedNames,
+    required this.unchecked,
+    required this.onChanged,
+  });
+
+  final String festivalName;
+  final List<String> addedNames;
+  final List<String> removedNames;
+  final Set<String> unchecked;
+  final void Function(String kind, bool checked) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final added = BandAnnouncementSelection.checkedNames(
+      addedNames,
+      unchecked,
+      BandAnnouncementSelection.addedKind,
+    );
+    final removed = BandAnnouncementSelection.checkedNames(
+      removedNames,
+      unchecked,
+      BandAnnouncementSelection.removedKind,
+    );
+    final message = PromoteService.bandAnnouncementText(
+      festivalName: festivalName,
+      added: added,
+      removed: removed,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'One announcement covers every checked group. Uncheck Additions or Removals to leave that whole group out. Additions come first.',
+          style: TextStyle(color: AppColors.muted, fontSize: 13),
+        ),
+        if (addedNames.isNotEmpty)
+          _group(
+            title: 'Additions',
+            kind: BandAnnouncementSelection.addedKind,
+            names: addedNames,
+          ),
+        if (removedNames.isNotEmpty)
+          _group(
+            title: 'Removals',
+            kind: BandAnnouncementSelection.removedKind,
+            names: removedNames,
+          ),
+        const SizedBox(height: 8),
+        const Text(
+          'Announcement',
+          style: TextStyle(color: AppColors.label, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        if (message.isEmpty)
+          const Text(
+            'No announcement group is checked — this publish will not queue a lineup announcement.',
+            style: TextStyle(color: AppColors.muted, fontSize: 13),
+          )
+        else
+          SelectableText(
+            message,
+            style: const TextStyle(
+              color: AppColors.heading,
+              fontSize: 13,
+              height: 1.35,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _group({
+    required String title,
+    required String kind,
+    required List<String> names,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: BandAnnouncementSelection.isGroupChecked(unchecked, kind),
+          onChanged: (value) => onChanged(kind, value ?? false),
+          title: Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.label,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+        ),
+        for (final name in names)
+          Padding(
+            padding: const EdgeInsets.only(left: 40, bottom: 4),
+            child: Text(
+              '• $name',
+              style: const TextStyle(color: AppColors.heading, fontSize: 13),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -2865,30 +3038,30 @@ class _PublishResultDialog extends StatelessWidget {
                 const SizedBox(height: 12),
                 StatusBanner(
                   text:
-                      'Band announcement queued for ${diff.addedBandNames.length} '
-                      'new band(s). ALL app users will receive that push. '
+                      'Band announcement queued for '
+                      '${PromoteService.lineupChangePhrase(added: diff.announcedAddedBandNames.length, removed: diff.announcedRemovedBandNames.length)}. '
+                      'ALL app users will receive that push. '
                       'Processing can take up to 10 minutes.',
                   isError: true,
                 ),
-                const Text(
-                  'New bands announced:',
-                  style: TextStyle(
-                    color: AppColors.label,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                for (final name in diff.addedBandNames)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '• $name',
-                      style: const TextStyle(
-                        color: AppColors.heading,
-                        fontSize: 13,
-                      ),
+                if (diff.announcementBody.trim().isNotEmpty) ...[
+                  const Text(
+                    'Announcement:',
+                    style: TextStyle(
+                      color: AppColors.label,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  SelectableText(
+                    diff.announcementBody,
+                    style: const TextStyle(
+                      color: AppColors.heading,
+                      fontSize: 13,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
@@ -2907,19 +3080,25 @@ class _PublishResultDialog extends StatelessWidget {
 class _PromoteConfirmDialog extends StatefulWidget {
   const _PromoteConfirmDialog({
     required this.festivalName,
+    required this.announcementFestivalName,
     required this.diff,
     required this.canEditBands,
     required this.canEditSchedule,
     required this.canEditDescriptions,
     required this.alertFolderConfigured,
+    required this.chooseAnnouncement,
+    required this.initiallyUnchecked,
   });
 
   final String festivalName;
+  final String announcementFestivalName;
   final PromoteDiff? diff;
   final bool canEditBands;
   final bool canEditSchedule;
   final bool canEditDescriptions;
   final bool alertFolderConfigured;
+  final bool chooseAnnouncement;
+  final Set<String> initiallyUnchecked;
 
   @override
   State<_PromoteConfirmDialog> createState() => _PromoteConfirmDialogState();
@@ -2927,6 +3106,23 @@ class _PromoteConfirmDialog extends StatefulWidget {
 
 class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
   bool _verifiedTesting = false;
+  late Set<String> _unchecked;
+
+  @override
+  void initState() {
+    super.initState();
+    _unchecked = {...widget.initiallyUnchecked};
+  }
+
+  void _setAnnounceChecked(String kind, bool checked) {
+    setState(() {
+      if (checked) {
+        _unchecked.remove(kind);
+      } else {
+        _unchecked.add(kind);
+      }
+    });
+  }
 
   List<String> get _willUpdate {
     final items = <String>[];
@@ -2973,43 +3169,48 @@ class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
                           'This cannot be undone from the admin app.',
                 isError: true,
               ),
-              if (widget.canEditBands &&
-                  widget.alertFolderConfigured &&
-                  (diff?.addedBandNames.isNotEmpty ?? false)) ...[
+              if (widget.chooseAnnouncement) ...[
                 const SizedBox(height: 8),
-                StatusBanner(
-                  text:
-                      'This publish will queue a push to ALL festival app users '
-                      'announcing ${diff!.addedBandNames.length} new band(s). '
-                      'There is no clawing that announcement back once it is sent. '
-                      'Cancel now if any name should not go out.',
-                  isError: true,
+                Builder(
+                  builder: (context) {
+                    final selection = BandAnnouncementSelection.fromUnchecked(
+                      addedNames: diff?.addedBandNames ?? const [],
+                      removedNames: diff?.removedBandNames ?? const [],
+                      unchecked: _unchecked,
+                    );
+                    final willAnnounce =
+                        selection.addedNames.isNotEmpty ||
+                        selection.removedNames.isNotEmpty;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        StatusBanner(
+                          text: willAnnounce
+                              ? 'This publish will queue a push to ALL festival app users '
+                                    'announcing ${PromoteService.lineupChangePhrase(added: selection.addedNames.length, removed: selection.removedNames.length)}. '
+                                    'There is no clawing that announcement back once it is sent. '
+                                    'Uncheck Additions or Removals to leave that group out.'
+                              : 'No announcement group is checked, so this publish will not queue a lineup announcement. The lineup changes still publish to Production.',
+                          isError: willAnnounce,
+                        ),
+                        const SizedBox(height: 8),
+                        _LineupAnnouncementPicker(
+                          festivalName: widget.announcementFestivalName,
+                          addedNames: diff?.addedBandNames ?? const [],
+                          removedNames: diff?.removedBandNames ?? const [],
+                          unchecked: _unchecked,
+                          onChanged: _setAnnounceChecked,
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                const Text(
-                  'Bands that will be announced:',
-                  style: TextStyle(
-                    color: AppColors.label,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                for (final name in diff.addedBandNames)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '• $name',
-                      style: const TextStyle(
-                        color: AppColors.heading,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
               ] else if (widget.canEditBands &&
                   widget.alertFolderConfigured) ...[
                 const SizedBox(height: 8),
                 const StatusBanner(
                   text:
-                      'No new bands vs Production — no band announcement push '
+                      'No lineup additions or removals vs Production — no band announcement push '
                       'will be queued by this publish.',
                 ),
               ],
@@ -3089,7 +3290,14 @@ class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
         ),
         FilledButton(
           onPressed: _verifiedTesting
-              ? () => Navigator.pop(context, true)
+              ? () => Navigator.pop(
+                  context,
+                  BandAnnouncementSelection.fromUnchecked(
+                    addedNames: widget.diff?.addedBandNames ?? const [],
+                    removedNames: widget.diff?.removedBandNames ?? const [],
+                    unchecked: _unchecked,
+                  ),
+                )
               : null,
           child: Text(
             yearRoll

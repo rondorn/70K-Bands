@@ -120,13 +120,55 @@ void main() {
     );
   });
 
+  test('removedBandsFromCsv returns names only in production', () {
+    const production = 'bandName,country\nAlpha,US\nBeta,DE\nGamma,SE\n';
+    const testing = 'bandName,country\nAlpha,US\n';
+    expect(
+      PromoteService.removedBandsFromCsv(
+        testingCsv: testing,
+        productionCsv: production,
+      ),
+      ['Beta', 'Gamma'],
+    );
+  });
+
+  test('BandAnnouncementSelection.fromUnchecked drops an unchecked group', () {
+    final selection = BandAnnouncementSelection.fromUnchecked(
+      addedNames: ['Alpha', 'Beta'],
+      removedNames: ['Gamma'],
+      unchecked: {BandAnnouncementSelection.addedKind},
+    );
+    expect(selection.addedNames, isEmpty);
+    expect(selection.removedNames, ['Gamma']);
+  });
+
+  test('namesSelectedForAnnouncement keeps detected spelling', () {
+    expect(
+      PromoteService.namesSelectedForAnnouncement(
+        detected: ['Gamma', 'delta'],
+        selected: ['DELTA'],
+      ),
+      ['delta'],
+    );
+  });
+
   test('bandAnnouncementText leads with the band for a single add', () {
     expect(
       PromoteService.bandAnnouncementText(
         festivalName: 'Milwaukee Metalfest',
-        bands: ['Overkill'],
+        added: ['Overkill'],
       ),
-      'Overkill has just been added to Milwaukee Metalfest',
+      'Overkill added to Milwaukee Metalfest',
+    );
+  });
+
+  test('bandAnnouncementText leads with the band for a single removal', () {
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'Milwaukee Metalfest',
+        removed: ['Slayer'],
+      ),
+      'Slayer removed from Milwaukee Metalfest',
     );
   });
 
@@ -134,11 +176,81 @@ void main() {
     expect(
       PromoteService.bandAnnouncementText(
         festivalName: 'MDF',
-        bands: ['Band A', 'Band B'],
+        added: ['Band A', 'Band B'],
       ),
       'Band A\n'
       'Band B\n'
-      'have just been added to MDF',
+      'added to MDF',
+    );
+  });
+
+  test('bandAnnouncementText lists bands first for multiple removals', () {
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'MDF',
+        removed: ['Band C', 'Band D'],
+      ),
+      'Band C\n'
+      'Band D\n'
+      'removed from MDF',
+    );
+  });
+
+  test('bandAnnouncementText leads with the addition when both change', () {
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'Milwaukee Metalfest',
+        added: ['Overkill'],
+        removed: ['Slayer'],
+      ),
+      'Overkill added\n'
+      'Slayer removed from Milwaukee Metalfest',
+    );
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'MDF',
+        added: ['Band A', 'Band B'],
+        removed: ['Slayer'],
+      ),
+      'Band A\n'
+      'Band B\n'
+      'added\n'
+      'Slayer removed from MDF',
+    );
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'MDF',
+        added: ['Overkill'],
+        removed: ['Band C', 'Band D'],
+      ),
+      'Overkill added\n'
+      'Band C\n'
+      'Band D\n'
+      'removed from MDF',
+    );
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'MDF',
+        added: ['Band A', 'Band B'],
+        removed: ['Band C', 'Band D'],
+      ),
+      'Band A\n'
+      'Band B\n'
+      'added\n'
+      'Band C\n'
+      'Band D\n'
+      'removed from MDF',
+    );
+  });
+
+  test('bandAnnouncementText is empty when nothing is checked', () {
+    expect(
+      PromoteService.bandAnnouncementText(
+        festivalName: 'MDF',
+        added: ['  '],
+        removed: const [],
+      ),
+      '',
     );
   });
 
