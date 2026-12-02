@@ -146,6 +146,47 @@ DesktopUpdateOffer? desktopUpdateOfferFromReleaseJson(
   return best;
 }
 
+/// Same choice as [desktopUpdateOfferFromReleaseJson], read from the public
+/// release page. Used when api.github.com is rate-limited (60 anonymous
+/// requests per hour). That page is what the Releases screen shows.
+DesktopUpdateOffer? desktopUpdateOfferFromReleasePage(
+  String html, {
+  required bool windows,
+  required DesktopAppVersion current,
+  String repo = desktopUpdateRepo,
+}) {
+  final platform = windows ? 'windows' : 'macos';
+  final pattern = RegExp(
+    'releases/download/omf-admin-$platform/'
+    '(omf-admin-$platform-(\\d+(?:\\.\\d+)*)_(\\d+)\\.zip)',
+  );
+  DesktopUpdateOffer? best;
+  for (final match in pattern.allMatches(html)) {
+    final name = match.group(1)!;
+    final version = DesktopAppVersion.parse(match.group(2)!, match.group(3)!);
+    if (!(version > current)) continue;
+    final url =
+        'https://github.com/$repo/releases/download/'
+        'omf-admin-$platform/$name';
+    if (best == null || version > best.version) {
+      best = DesktopUpdateOffer(
+        version: version,
+        assetName: name,
+        downloadUrl: url,
+      );
+    }
+  }
+  return best;
+}
+
+Uri _releasePageUri(String tag) {
+  return Uri.parse('https://github.com/$desktopUpdateRepo/releases/tag/$tag');
+}
+
+class DesktopUpdateRateLimited implements Exception {
+  const DesktopUpdateRateLimited();
+}
+
 Future<DesktopUpdateOffer?> lookupDesktopUpdate({
   http.Client? client,
   DesktopAppVersion? current,
@@ -156,14 +197,25 @@ Future<DesktopUpdateOffer?> lookupDesktopUpdate({
   final uri = Uri.parse(
     'https://api.github.com/repos/$desktopUpdateRepo/releases/tags/$tag',
   );
-  if (client == null && Platform.isWindows) {
-    final body = await _windowsReleaseBody(uri);
-    if (body == null) return null;
-    return desktopUpdateOfferFromReleaseJson(
-      body,
-      windows: true,
-      current: info,
-    );
+  final windows = Platform.isWindows;
+  if (client == null && windows) {
+    try {
+      final body = await _windowsReleaseBody(uri);
+      if (body == null) return null;
+      return desktopUpdateOfferFromReleaseJson(
+        body,
+        windows: true,
+        current: info,
+      );
+    } on DesktopUpdateRateLimited {
+      final html = await _windowsReleaseBody(_releasePageUri(tag));
+      if (html == null) return null;
+      return desktopUpdateOfferFromReleasePage(
+        html,
+        windows: true,
+        current: info,
+      );
+    }
   }
   final httpClient = client ?? http.Client();
   final closeClient = client == null;
@@ -177,14 +229,37 @@ Future<DesktopUpdateOffer?> lookupDesktopUpdate({
           },
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200) return null;
-    return desktopUpdateOfferFromReleaseJson(
-      response.body,
-      windows: Platform.isWindows,
-      current: info,
+    if (response.statusCode == 200) {
+      return desktopUpdateOfferFromReleaseJson(
+        response.body,
+        windows: windows,
+        current: info,
+      );
+    }
+    if (response.statusCode == 404) return null;
+    if (response.statusCode == 403 || response.statusCode == 429) {
+      final page = await httpClient
+          .get(_releasePageUri(tag), headers: const {'User-Agent': _userAgent})
+          .timeout(const Duration(seconds: 20));
+      if (page.statusCode == 200) {
+        return desktopUpdateOfferFromReleasePage(
+          page.body,
+          windows: windows,
+          current: info,
+        );
+      }
+      throw StateError(
+        'GitHub update check is rate limited (HTTP ${response.statusCode}), '
+        'and the release page also failed (HTTP ${page.statusCode}).',
+      );
+    }
+    throw StateError(
+      'Could not check GitHub for an update (HTTP ${response.statusCode}).',
     );
-  } catch (_) {
-    return null;
+  } on StateError {
+    rethrow;
+  } catch (e) {
+    throw StateError('Could not check GitHub for an update. $e');
   } finally {
     if (closeClient) httpClient.close();
   }
@@ -203,6 +278,9 @@ Future<String?> _windowsReleaseBody(Uri uri) async {
     timeoutSeconds: 25,
   );
   if (saved.exitCode == 404) return null;
+  if (saved.exitCode == 403 || saved.exitCode == 429) {
+    throw const DesktopUpdateRateLimited();
+  }
   if (saved.exitCode != 0 || !await file.exists()) {
     final detail = saved.error.isEmpty ? 'code ${saved.exitCode}' : saved.error;
     throw StateError('Could not check GitHub for an update. $detail');
@@ -688,11 +766,7 @@ Future<void> checkDesktopUpdateNow(BuildContext context) async {
     return;
   }
   unawaited(_removeMacInstallLeftovers());
-  await _runUpdatePrompt(
-    context,
-    lookupDesktopUpdate(),
-    notifyIfCurrent: true,
-  );
+  await _runUpdatePrompt(context, lookupDesktopUpdate(), notifyIfCurrent: true);
 }
 
 Future<void> _promptWhenReady(

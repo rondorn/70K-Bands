@@ -91,6 +91,50 @@ void main() {
     );
   });
 
+  test('release page offers the newer zip for this platform', () {
+    const page = '''
+      <a href="/rondorn/70K-Bands/releases/download/omf-admin-windows/omf-admin-windows-1.0.35_1.zip">win</a>
+      <a href="/rondorn/70K-Bands/releases/download/omf-admin-macos/omf-admin-macos-1.0.35_1.zip">mac</a>
+      <a href="/rondorn/70K-Bands/archive/refs/tags/omf-admin-macos.zip">source</a>
+    ''';
+    final current = DesktopAppVersion.parse('1.0.34', '1');
+    final mac = desktopUpdateOfferFromReleasePage(
+      page,
+      windows: false,
+      current: current,
+    );
+    expect(mac, isNotNull);
+    expect(mac!.assetName, 'omf-admin-macos-1.0.35_1.zip');
+    expect(
+      mac.downloadUrl,
+      'https://github.com/rondorn/70K-Bands/releases/download/omf-admin-macos/omf-admin-macos-1.0.35_1.zip',
+    );
+    expect(
+      desktopUpdateOfferFromReleasePage(
+        page,
+        windows: false,
+        current: mac.version,
+      ),
+      isNull,
+    );
+  });
+
+  test('a rate-limited API check falls back to the release page', () async {
+    final platform = Platform.isWindows ? 'windows' : 'macos';
+    final offer = await lookupDesktopUpdate(
+      client: _RoutingClient({
+        '/releases/tags/': (403, '{"message":"rate limit"}'),
+        '/releases/tag/': (
+          200,
+          '<a href="/rondorn/70K-Bands/releases/download/omf-admin-$platform/omf-admin-$platform-1.0.35_1.zip">zip</a>',
+        ),
+      }),
+      current: DesktopAppVersion.parse('1.0.34', '1'),
+    );
+    expect(offer, isNotNull);
+    expect(offer!.assetName, 'omf-admin-$platform-1.0.35_1.zip');
+  });
+
   test('a missing or older published release stays quiet', () async {
     final current = DesktopAppVersion.parse('1.0.24', '1');
     expect(
@@ -186,6 +230,25 @@ void main() {
       );
     },
   );
+}
+
+class _RoutingClient extends http.BaseClient {
+  _RoutingClient(this.routes);
+
+  final Map<String, (int, String)> routes;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    for (final entry in routes.entries) {
+      if (request.url.path.contains(entry.key)) {
+        return http.StreamedResponse(
+          Stream.value(utf8.encode(entry.value.$2)),
+          entry.value.$1,
+        );
+      }
+    }
+    return http.StreamedResponse(Stream.value(const []), 404);
+  }
 }
 
 class _FakeClient extends http.BaseClient {
