@@ -8,6 +8,20 @@ import 'package:http/io_client.dart';
 /// Approved Metal Archives User-Agent only — do not send to other hosts.
 const kMetalArchivesUserAgent = '70000tons';
 
+/// Referer sent with Metal Archives document and logo requests.
+const kMetalArchivesReferer = 'https://www.metal-archives.com/';
+
+/// Headers for every Metal Archives document request.
+///
+/// Search, band pages, discography, and link lookups all use this set.
+/// Logo downloads use the same agent and referer, with an image Accept.
+const kMetalArchivesHtmlHeaders = {
+  'User-Agent': kMetalArchivesUserAgent,
+  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+  'Referer': kMetalArchivesReferer,
+};
+
 /// Generic Safari UA for all non–Metal Archives requests.
 const kSafariUserAgent =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
@@ -46,14 +60,9 @@ p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD
 /// so we add that root explicitly. Always pairs with
 /// [kMetalArchivesUserAgent] — never reuse this client for other sites.
 http.Client createMetalArchivesHttpClient() {
-  final headers = {
-    'User-Agent': kMetalArchivesUserAgent,
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'en-US,en;q=0.9',
-  };
   if (Platform.isIOS || Platform.isMacOS) {
     final config = URLSessionConfiguration.ephemeralSessionConfiguration()
-      ..httpAdditionalHeaders = headers;
+      ..httpAdditionalHeaders = kMetalArchivesHtmlHeaders;
     return CupertinoClient.fromSessionConfiguration(config);
   }
   if (Platform.isWindows) {

@@ -232,6 +232,20 @@ void main() {
     });
   });
 
+  group('Metal Archives request policy', () {
+    test('document fetches use the same agent and headers as other calls', () {
+      expect(kMetalArchivesHtmlHeaders['User-Agent'], kMetalArchivesUserAgent);
+      expect(kMetalArchivesHtmlHeaders['User-Agent'], '70000tons');
+      expect(
+        kMetalArchivesHtmlHeaders['Accept'],
+        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      );
+      expect(kMetalArchivesHtmlHeaders['Accept-Language'], 'en-US,en;q=0.9');
+      expect(kMetalArchivesHtmlHeaders['Referer'], kMetalArchivesReferer);
+      expect(kMetalArchivesReferer, 'https://www.metal-archives.com/');
+    });
+  });
+
   group('MusicBrainz request policy', () {
     test('does not send a browser user agent', () {
       expect(kMusicBrainzUserAgent.toLowerCase(), isNot(contains('mozilla')));

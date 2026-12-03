@@ -174,7 +174,8 @@ class LogoFetcher {
       return {
         'User-Agent': kMetalArchivesUserAgent,
         'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-        'Referer': 'https://www.metal-archives.com/',
+        'Accept-Language': kMetalArchivesHtmlHeaders['Accept-Language']!,
+        'Referer': kMetalArchivesReferer,
       };
     }
     return {'User-Agent': kSafariUserAgent};

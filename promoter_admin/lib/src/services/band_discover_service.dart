@@ -958,30 +958,29 @@ class BandDiscoverService {
   Future<String> _fetchMaBody(String url, {required bool expectJson}) async {
     Object? lastError;
 
-    // iOS: Cupertino/URLSession is often enough and much faster than WKWebView.
-    // Prefer it first; use WKWebView only when the response is blocked/empty.
-    if (Platform.isIOS) {
-      try {
-        final resp = await _maHtmlClient()
-            .get(
-              Uri.parse(url),
-              headers: {'User-Agent': kMetalArchivesUserAgent},
-            )
-            .timeout(const Duration(seconds: 12));
-        if (resp.statusCode >= 200 &&
-            resp.statusCode < 300 &&
-            _isAcceptableMaBody(resp.body, expectJson: expectJson)) {
-          return resp.body;
-        }
-        lastError = 'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
-      } catch (e) {
-        lastError = e;
+    // Same client and headers as the other Metal Archives calls (logos, and
+    // the Mac / iOS page loads). This is the allowlisted request and returns
+    // in seconds. The hidden browser is only for a Cloudflare block.
+    try {
+      final resp = await _maHtmlClient()
+          .get(Uri.parse(url), headers: kMetalArchivesHtmlHeaders)
+          .timeout(const Duration(seconds: 12));
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          _isAcceptableMaBody(resp.body, expectJson: expectJson)) {
+        return resp.body;
       }
+      lastError = 'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
+    } catch (e) {
+      lastError = e;
     }
 
-    // Windows (primary) / iOS (fallback): browser engine for Cloudflare JS.
-    // Windows reuses one WebView2; warm sessions use a shorter outer timeout.
-    if (MaWebHtmlFetch.isSupported) {
+    // Windows / iOS fallback when the shared client is blocked. One WebView2
+    // timeout is enough for the session; later pages must not each wait again.
+    final tryBrowser =
+        MaWebHtmlFetch.isSupported &&
+        !(Platform.isWindows && MaWebHtmlFetch.windowsBrowserExhausted);
+    if (tryBrowser) {
       try {
         final browserTimeout = Platform.isIOS
             ? const Duration(seconds: 32)
@@ -1003,28 +1002,7 @@ class BandDiscoverService {
       }
     }
 
-    // macOS / Windows: Dart/URLSession client (Windows has GTS roots bundled).
-    if (!Platform.isIOS) {
-      try {
-        final resp = await _maHtmlClient()
-            .get(
-              Uri.parse(url),
-              headers: {'User-Agent': kMetalArchivesUserAgent},
-            )
-            .timeout(const Duration(seconds: 25));
-        if (resp.statusCode >= 200 &&
-            resp.statusCode < 300 &&
-            _isAcceptableMaBody(resp.body, expectJson: expectJson)) {
-          return resp.body;
-        }
-        lastError = 'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
-      } catch (e) {
-        lastError = e;
-      }
-    }
-
-    // Desktop curl fallback (macOS/Linux). Helps with TLS quirks; Cloudflare
-    // blocks it on Windows, so Windows relies on WebView2 above instead.
+    // Desktop curl fallback (macOS/Linux), with the same agent and headers.
     if (Platform.isMacOS || Platform.isLinux) {
       final fromCurl = await _fetchMaBodyViaCurl(url, expectJson: expectJson);
       if (fromCurl.body != null) return fromCurl.body!;
@@ -1043,7 +1021,16 @@ class BandDiscoverService {
     try {
       final result = await Process.run(
         Platform.isWindows ? 'curl.exe' : 'curl',
-        ['-sL', '--max-time', '25', '-A', kMetalArchivesUserAgent, url],
+        [
+          '-sL',
+          '--max-time',
+          '25',
+          for (final entry in kMetalArchivesHtmlHeaders.entries) ...[
+            '-H',
+            '${entry.key}: ${entry.value}',
+          ],
+          url,
+        ],
       );
       final out = (result.stdout as String?) ?? '';
       if (result.exitCode == 0 &&

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:promoter_admin/src/services/platform_http.dart';
 
 /// Fetches Metal Archives HTML/JSON through a real browser engine so Cloudflare
 /// JS challenges can complete.
@@ -29,6 +30,10 @@ class MaWebHtmlFetch {
   /// After one successful MA body, CF cookies exist → shorter waits.
   static bool _windowsWarm = false;
 
+  /// A full WebView2 wait already failed this session. Later Discover pages
+  /// stay on the shared HTTP client instead of spending another 40 seconds.
+  static bool _windowsBrowserExhausted = false;
+
   /// Prefer JSON text when present; otherwise full HTML (matches iPad WKWebView).
   static const _extractBodyJs = r'''
 (function () {
@@ -45,6 +50,9 @@ class MaWebHtmlFetch {
 
   /// True after at least one successful Windows WebView2 MA fetch this session.
   static bool get windowsSessionWarm => _windowsWarm;
+
+  /// True after WebView2 timed out once. Discover then stops using it.
+  static bool get windowsBrowserExhausted => _windowsBrowserExhausted;
 
   static Future<String> fetchHtml(String url, {bool expectJson = false}) async {
     if (Platform.isIOS) {
@@ -84,6 +92,9 @@ class MaWebHtmlFetch {
           url,
           expectJson: expectJson,
         ).timeout(gateTimeout);
+      } on TimeoutException {
+        _windowsBrowserExhausted = true;
+        rethrow;
       } finally {
         done.complete();
       }
@@ -124,6 +135,13 @@ class MaWebHtmlFetch {
         ),
       );
       await webview.setWebviewWindowVisibility(false);
+      // Edge's own user-agent, plus the same allowlisted agent the HTTP
+      // client sends, so this fallback is not an anonymous browser.
+      try {
+        await webview.setApplicationNameForUserAgent(
+          ' $kMetalArchivesUserAgent',
+        );
+      } catch (_) {}
       _windowsWebview = webview;
       // If the OS/plugin closes the window, drop the handle and recreate next time.
       // Cookies stay in [userData], so [_windowsWarm] can remain true.
@@ -156,8 +174,9 @@ class MaWebHtmlFetch {
         await view.setWebviewWindowVisibility(false);
       } catch (_) {}
 
-      // Edge/WebView2 UA already looks like a browser; Cloudflare's JS challenge
-      // needs that engine — not the short "70000tons" allowlist UA used by curl.
+      // The shared HTTP client already sent [kMetalArchivesUserAgent]. This
+      // window is only the Cloudflare fallback, and its user-agent includes
+      // that same agent token (set when the window was created).
       view.launch(url);
 
       // First hit needs CF time; warm hits after cookies exist are much faster.
@@ -192,6 +211,7 @@ class MaWebHtmlFetch {
           // Transient evaluate errors while the page/CF script loads — keep polling.
         }
       }
+      _windowsBrowserExhausted = true;
       throw StateError(
         'WebView2 timed out waiting for Metal Archives ($lastError).',
       );
