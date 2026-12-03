@@ -157,10 +157,10 @@ class MaWebHtmlFetch {
         await view.stop();
       } catch (_) {}
 
-      // Edge's own user-agent. The allowlisted "70000tons" agent is sent on
-      // the system HTTP request. Replacing this browser identity stops the
-      // challenge script from running, which is what this poll is for.
-      view.launch(url);
+      // triggerOnUrlRequestEvent cancels the navigation and waits for Dart to
+      // allow it. Nothing answers that on the second load, so the window stays
+      // on the search JSON (the 784-byte aaData page). Navigate directly.
+      view.launch(url, triggerOnUrlRequestEvent: false);
 
       // First hit needs CF time; warm hits after cookies exist are much faster.
       final started = DateTime.now();
