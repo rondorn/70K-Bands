@@ -22,6 +22,23 @@ void main() {
           DesktopAppVersion.parse('1.0.28', '1'),
       isTrue,
     );
+    expect(DesktopAppVersion.parse('1.0.39-A').label, '1.0.39A (0)');
+    expect(DesktopAppVersion.parse('1.0.39A', '1').label, '1.0.39A (1)');
+    expect(
+      DesktopAppVersion.parse('1.0.39A', '1') >
+          DesktopAppVersion.parse('1.0.39', '1'),
+      isTrue,
+    );
+    expect(
+      DesktopAppVersion.parse('1.0.39B', '1') >
+          DesktopAppVersion.parse('1.0.39-A', '1'),
+      isTrue,
+    );
+    expect(
+      DesktopAppVersion.parse('1.0.40', '1') >
+          DesktopAppVersion.parse('1.0.39C', '1'),
+      isTrue,
+    );
   });
 
   test('release json offers only a strictly newer zip for this platform', () {

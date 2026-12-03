@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:promoter_admin/src/services/band_discover_service.dart';
 import 'package:promoter_admin/src/services/platform_http.dart';
+import 'package:promoter_admin/src/services/windows_ma_http.dart';
 
 void main() {
   group('foldBandNameForMatch', () {
@@ -243,6 +244,28 @@ void main() {
       expect(kMetalArchivesHtmlHeaders['Accept-Language'], 'en-US,en;q=0.9');
       expect(kMetalArchivesHtmlHeaders['Referer'], kMetalArchivesReferer);
       expect(kMetalArchivesReferer, 'https://www.metal-archives.com/');
+    });
+
+    test('Windows system request sends that same agent and header set', () {
+      final script = WindowsMaHttp.script(
+        url: 'https://www.metal-archives.com/bands/Lockjaw/1',
+        bodyPath: r'C:\temp\body.txt',
+        headerPath: r'C:\temp\headers.txt',
+      );
+      expect(script, contains("\$req.UserAgent = '70000tons'"));
+      expect(
+        script,
+        contains("\$req.Accept = '${kMetalArchivesHtmlHeaders['Accept']}'"),
+      );
+      expect(script, contains("\$req.Referer = '$kMetalArchivesReferer'"));
+      expect(
+        script,
+        contains("\$req.Headers.Add('Accept-Language', 'en-US,en;q=0.9')"),
+      );
+      expect(
+        script,
+        contains('https://www.metal-archives.com/bands/Lockjaw/1'),
+      );
     });
   });
 

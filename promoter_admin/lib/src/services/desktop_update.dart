@@ -17,25 +17,45 @@ const macApplicationsDestination = '/Applications/$macAppBundleName';
 /// Installed or published app version (`1.0.29` + build `1`).
 ///
 /// `1.0.28` < `1.0.29`, and a higher build number is newer at the same name.
+/// A churn letter is newer than the bare number and older than the next
+/// number: `1.0.39` < `1.0.39A` < `1.0.39B` < `1.0.40`. The pubspec writes
+/// the letter as `1.0.39-A`; the zip and the about line show `1.0.39A`.
 class DesktopAppVersion implements Comparable<DesktopAppVersion> {
-  const DesktopAppVersion(this.parts, this.build);
+  const DesktopAppVersion(this.parts, this.build, [this.letter = '']);
 
   final List<int> parts;
   final int build;
 
-  static final _name = RegExp(r'^(\d+(?:\.\d+)*)$');
+  /// Empty, or one letter `A`–`Z`.
+  final String letter;
+
+  /// Numeric name, optional churn letter (`1.0.39`, `1.0.39A`, `1.0.39-A`).
+  static const versionNamePattern = r'\d+(?:\.\d+)*(?:-?[A-Za-z])?';
+
+  static final _nameParts = RegExp(r'^(\d+(?:\.\d+)*)(?:-?([A-Za-z]))?$');
 
   factory DesktopAppVersion.parse(String name, [String build = '0']) {
-    final match = _name.firstMatch(name.trim());
+    final match = _nameParts.firstMatch(name.trim());
     final pieces = match == null
         ? const <int>[0]
         : match.group(1)!.split('.').map((part) => int.parse(part)).toList();
-    return DesktopAppVersion(pieces, int.tryParse(build.trim()) ?? 0);
+    final letter = (match?.group(2) ?? '').toUpperCase();
+    return DesktopAppVersion(pieces, int.tryParse(build.trim()) ?? 0, letter);
   }
 
   int part(int index) => index < parts.length ? parts[index] : 0;
 
-  String get label => '${parts.join('.')} ($build)';
+  String get label {
+    final suffix = letter.isEmpty ? '' : letter;
+    return '${parts.join('.')}$suffix ($build)';
+  }
+
+  static int _letterRank(String letter) {
+    if (letter.isEmpty) return 0;
+    final code = letter.toUpperCase().codeUnitAt(0);
+    if (code < 65 || code > 90) return 0;
+    return code - 64;
+  }
 
   @override
   int compareTo(DesktopAppVersion other) {
@@ -46,6 +66,8 @@ class DesktopAppVersion implements Comparable<DesktopAppVersion> {
       final delta = part(i) - other.part(i);
       if (delta != 0) return delta;
     }
+    final letterDelta = _letterRank(letter) - _letterRank(other.letter);
+    if (letterDelta != 0) return letterDelta;
     return build - other.build;
   }
 
@@ -121,9 +143,10 @@ DesktopUpdateOffer? desktopUpdateOfferFromReleaseJson(
   final assets = decoded['assets'];
   if (assets is! List) return null;
 
+  final name = DesktopAppVersion.versionNamePattern;
   final pattern = windows
-      ? RegExp(r'^omf-admin-windows-(\d+(?:\.\d+)*)_(\d+)\.zip$')
-      : RegExp(r'^omf-admin-macos-(\d+(?:\.\d+)*)_(\d+)\.zip$');
+      ? RegExp('^omf-admin-windows-($name)_(\\d+)\\.zip\$')
+      : RegExp('^omf-admin-macos-($name)_(\\d+)\\.zip\$');
 
   DesktopUpdateOffer? best;
   for (final asset in assets) {
@@ -169,7 +192,7 @@ ReleasePageAssets readReleasePageAssets(
   final platform = windows ? 'windows' : 'macos';
   final pattern = RegExp(
     'releases/download/omf-admin-$platform/'
-    '(omf-admin-$platform-(\\d+(?:\\.\\d+)*)_(\\d+)\\.zip)',
+    '(omf-admin-$platform-(${DesktopAppVersion.versionNamePattern})_(\\d+)\\.zip)',
   );
   DesktopUpdateOffer? best;
   var sawZip = false;

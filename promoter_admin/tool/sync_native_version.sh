@@ -42,9 +42,20 @@ read_pubspec_version() {
     echo "error: pubspec.yaml version must be name+number (e.g. 1.0.29+1), got: $line" >&2
     exit 1
   fi
+  # 1.0.39-A in pubspec is shown and shipped as 1.0.39A.
+  WANT_NAME=$(printf '%s' "$WANT_NAME" | sed -E 's/-([A-Za-z])$/\1/')
   case "$WANT_NAME" in
+    *[A-Za-z])
+      stem=$(printf '%s' "$WANT_NAME" | sed -E 's/[A-Za-z]$//')
+      case "$stem" in
+        *[!0-9.]*)
+          echo "error: version name must be numbers and dots plus an optional letter (e.g. 1.0.39-A), got: $WANT_NAME" >&2
+          exit 1
+          ;;
+      esac
+      ;;
     *[!0-9.]*)
-      echo "error: version name must be numbers and dots (e.g. 1.0.29), got: $WANT_NAME" >&2
+      echo "error: version name must be numbers and dots plus an optional letter (e.g. 1.0.39-A), got: $WANT_NAME" >&2
       exit 1
       ;;
   esac

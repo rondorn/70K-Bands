@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:promoter_admin/src/services/platform_http.dart';
+import 'package:promoter_admin/src/services/ma_fetch_log.dart';
 
 /// Fetches Metal Archives HTML/JSON through a real browser engine so Cloudflare
 /// JS challenges can complete.
@@ -30,10 +30,6 @@ class MaWebHtmlFetch {
   /// After one successful MA body, CF cookies exist → shorter waits.
   static bool _windowsWarm = false;
 
-  /// A full WebView2 wait already failed this session. Later Discover pages
-  /// stay on the shared HTTP client instead of spending another 40 seconds.
-  static bool _windowsBrowserExhausted = false;
-
   /// Prefer JSON text when present; otherwise full HTML (matches iPad WKWebView).
   static const _extractBodyJs = r'''
 (function () {
@@ -50,9 +46,6 @@ class MaWebHtmlFetch {
 
   /// True after at least one successful Windows WebView2 MA fetch this session.
   static bool get windowsSessionWarm => _windowsWarm;
-
-  /// True after WebView2 timed out once. Discover then stops using it.
-  static bool get windowsBrowserExhausted => _windowsBrowserExhausted;
 
   static Future<String> fetchHtml(String url, {bool expectJson = false}) async {
     if (Platform.isIOS) {
@@ -92,9 +85,6 @@ class MaWebHtmlFetch {
           url,
           expectJson: expectJson,
         ).timeout(gateTimeout);
-      } on TimeoutException {
-        _windowsBrowserExhausted = true;
-        rethrow;
       } finally {
         done.complete();
       }
@@ -124,8 +114,10 @@ class MaWebHtmlFetch {
 
       final webview = await WebviewWindow.create(
         configuration: CreateConfiguration(
-          windowWidth: 8,
-          windowHeight: 8,
+          // A real layout. An 8×8 window never finishes the browser check.
+          // The window stays off-screen and hidden.
+          windowWidth: 1280,
+          windowHeight: 720,
           title: 'Metal Archives',
           titleBarHeight: 0,
           userDataFolderWindows: userData,
@@ -135,13 +127,6 @@ class MaWebHtmlFetch {
         ),
       );
       await webview.setWebviewWindowVisibility(false);
-      // Edge's own user-agent, plus the same allowlisted agent the HTTP
-      // client sends, so this fallback is not an anonymous browser.
-      try {
-        await webview.setApplicationNameForUserAgent(
-          ' $kMetalArchivesUserAgent',
-        );
-      } catch (_) {}
       _windowsWebview = webview;
       // If the OS/plugin closes the window, drop the handle and recreate next time.
       // Cookies stay in [userData], so [_windowsWarm] can remain true.
@@ -174,27 +159,40 @@ class MaWebHtmlFetch {
         await view.setWebviewWindowVisibility(false);
       } catch (_) {}
 
-      // The shared HTTP client already sent [kMetalArchivesUserAgent]. This
-      // window is only the Cloudflare fallback, and its user-agent includes
-      // that same agent token (set when the window was created).
+      // Edge's own user-agent. The allowlisted "70000tons" agent is sent on
+      // the system HTTP request. Replacing this browser identity stops the
+      // challenge script from running, which is what this poll is for.
       view.launch(url);
 
       // First hit needs CF time; warm hits after cookies exist are much faster.
-      final deadline = DateTime.now().add(
+      final started = DateTime.now();
+      final deadline = started.add(
         _windowsWarm
             ? const Duration(seconds: 12)
             : const Duration(seconds: 40),
       );
       Object? lastError;
+      var lastBody = '';
       while (DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 400));
         try {
           final raw = await view.evaluateJavaScript(_extractBodyJs);
           final text = unwrapJsStringResult(raw);
+          lastBody = text;
           if (isAcceptableMaBody(text, expectJson: expectJson)) {
             // A JSON search is not a rendered band page. Keep the longer
             // wait until a page with the band markup has actually loaded.
             if (hasMaPageMarkers(text)) _windowsWarm = true;
+            await MaFetchLog.append(
+              MaFetchLog.entry(
+                transport: 'webview2',
+                url: url,
+                expectJson: expectJson,
+                elapsed: DateTime.now().difference(started),
+                accepted: true,
+                body: text,
+              ),
+            );
             return text;
           }
           if (looksLikeCloudflareChallenge(text)) {
@@ -211,7 +209,17 @@ class MaWebHtmlFetch {
           // Transient evaluate errors while the page/CF script loads — keep polling.
         }
       }
-      _windowsBrowserExhausted = true;
+      await MaFetchLog.append(
+        MaFetchLog.entry(
+          transport: 'webview2',
+          url: url,
+          expectJson: expectJson,
+          elapsed: DateTime.now().difference(started),
+          accepted: false,
+          body: lastBody,
+          error: '$lastError',
+        ),
+      );
       throw StateError(
         'WebView2 timed out waiting for Metal Archives ($lastError).',
       );

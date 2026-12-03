@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:promoter_admin/src/services/location_parse.dart';
+import 'package:promoter_admin/src/services/ma_fetch_log.dart';
 import 'package:promoter_admin/src/services/ma_web_html_fetch.dart';
 import 'package:promoter_admin/src/services/platform_http.dart';
+import 'package:promoter_admin/src/services/windows_ma_http.dart';
 
 /// Band discovery from Metal Archives and/or MusicBrainz (parity with web portal).
 class BandDiscoverService {
@@ -958,29 +960,80 @@ class BandDiscoverService {
   Future<String> _fetchMaBody(String url, {required bool expectJson}) async {
     Object? lastError;
 
-    // Same client and headers as the other Metal Archives calls (logos, and
-    // the Mac / iOS page loads). This is the allowlisted request and returns
-    // in seconds. The hidden browser is only for a Cloudflare block.
-    try {
-      final resp = await _maHtmlClient()
-          .get(Uri.parse(url), headers: kMetalArchivesHtmlHeaders)
-          .timeout(const Duration(seconds: 12));
-      if (resp.statusCode >= 200 &&
-          resp.statusCode < 300 &&
-          _isAcceptableMaBody(resp.body, expectJson: expectJson)) {
-        return resp.body;
+    // Mac and iOS use URLSession with the allowlisted agent. Windows uses
+    // the same agent and headers on the system HTTP stack. Dart's client is
+    // a different TLS stack; Metal Archives answers that one with HTTP 403,
+    // so it is not the Windows request.
+    if (Platform.isWindows) {
+      final started = DateTime.now();
+      final fetched = await WindowsMaHttp.fetch(url);
+      final accepted =
+          fetched.status != null &&
+          fetched.status! >= 200 &&
+          fetched.status! < 300 &&
+          _isAcceptableMaBody(fetched.body, expectJson: expectJson);
+      await MaFetchLog.append(
+        MaFetchLog.entry(
+          transport: 'winhttp',
+          url: url,
+          expectJson: expectJson,
+          elapsed: DateTime.now().difference(started),
+          accepted: accepted,
+          status: fetched.status,
+          sent: kMetalArchivesHtmlHeaders,
+          responseHeaders: fetched.headers,
+          body: fetched.body,
+          error: fetched.error,
+        ),
+      );
+      if (accepted) return fetched.body;
+      lastError = fetched.status == null
+          ? 'Windows HTTP failed (${fetched.error})'
+          : 'HTTP ${fetched.status} (${fetched.body.length} bytes)';
+    } else {
+      final httpStarted = DateTime.now();
+      try {
+        final resp = await _maHtmlClient()
+            .get(Uri.parse(url), headers: kMetalArchivesHtmlHeaders)
+            .timeout(const Duration(seconds: 12));
+        final accepted =
+            resp.statusCode >= 200 &&
+            resp.statusCode < 300 &&
+            _isAcceptableMaBody(resp.body, expectJson: expectJson);
+        await MaFetchLog.append(
+          MaFetchLog.entry(
+            transport: 'http',
+            url: url,
+            expectJson: expectJson,
+            elapsed: DateTime.now().difference(httpStarted),
+            accepted: accepted,
+            status: resp.statusCode,
+            sent: kMetalArchivesHtmlHeaders,
+            responseHeaders: resp.headers,
+            body: resp.body,
+          ),
+        );
+        if (accepted) return resp.body;
+        lastError = 'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
+      } catch (e) {
+        await MaFetchLog.append(
+          MaFetchLog.entry(
+            transport: 'http',
+            url: url,
+            expectJson: expectJson,
+            elapsed: DateTime.now().difference(httpStarted),
+            accepted: false,
+            sent: kMetalArchivesHtmlHeaders,
+            error: e.toString(),
+          ),
+        );
+        lastError = e;
       }
-      lastError = 'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
-    } catch (e) {
-      lastError = e;
     }
 
-    // Windows / iOS fallback when the shared client is blocked. One WebView2
-    // timeout is enough for the session; later pages must not each wait again.
-    final tryBrowser =
-        MaWebHtmlFetch.isSupported &&
-        !(Platform.isWindows && MaWebHtmlFetch.windowsBrowserExhausted);
-    if (tryBrowser) {
+    // Hidden browser when the system client is blocked. iOS uses WKWebView.
+    // Windows uses WebView2 and keeps polling until the page is actually there.
+    if (MaWebHtmlFetch.isSupported) {
       try {
         final browserTimeout = Platform.isIOS
             ? const Duration(seconds: 32)
@@ -1009,9 +1062,19 @@ class BandDiscoverService {
       lastError = fromCurl.error ?? lastError;
     }
 
+    final logPath = await _maLogPath();
     throw StateError(
-      'Metal Archives returned a blocked or empty response ($lastError).',
+      'Metal Archives returned a blocked or empty response ($lastError).'
+      '${logPath.isEmpty ? '' : ' Log: $logPath'}',
     );
+  }
+
+  Future<String> _maLogPath() async {
+    try {
+      return (await MaFetchLog.file()).path;
+    } catch (_) {
+      return '';
+    }
   }
 
   Future<({String? body, Object? error})> _fetchMaBodyViaCurl(
