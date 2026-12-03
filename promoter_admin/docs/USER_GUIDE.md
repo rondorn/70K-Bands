@@ -157,7 +157,7 @@ See the Testing lineup (band, country, genre, day, noteworthy). Use **Refresh** 
 1. **Add artist**.
 2. Type the **band name** and click **Discover**.
 3. If fields fill in automatically, **check that it’s the right band**.
-4. If the app shows Metal Archives or MusicBrainz **links** (several possible matches), **open those links**, research which act is correct, paste the correct page URL into the **Metal Archives** or **MusicBrainz** field, then click **Discover** again.
+4. If several bands share that name, a window lists the Metal Archives and MusicBrainz matches with logo, city, country, and genre. Pick the booked band, or **None of the above** and fill the form yourself.
 5. If you get **no usable results**, ask the band for details or do public research and fill the form yourself.
 6. Review every field. You may **edit, replace, clear, or add** any detail whenever you think it needs fixing (name, links, country, genre, day, noteworthy, and so on). Discover is a starting point, not the final word.
 7. Optional — at the **bottom** of the form, check **Add description** and write the band blurb (see [Descriptions while you add or edit a band](#descriptions-while-you-add-or-edit-a-band)).
@@ -167,7 +167,7 @@ Saves are applied locally right away, then uploaded to Dropbox in the background
 
 ![Add Artist — Discover and fields](./images/artists-add.png)
 
-Discover will not guess when several bands share a name — that’s why step 4 uses a page URL.
+Discover will not guess when several bands share a name. Pick one in that window, or choose none of them.
 
 ### Edit or remove a band
 
@@ -587,7 +587,7 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No Add / Edit / Delete                                      | Ask for **edit** share on those Dropbox files to your personal account, then **Refresh file access**.                                                                                                                                                                                                                        |
 | Dropbox says not connected                                  | Settings → **Connect Dropbox**. If it still fails, **Disconnect** then connect again. On Mac/Windows, complete sign-in in the browser tab.                                                                                                                                                                                   |
-| Discover didn’t find my band                                | Verify spelling. If multiple matches exist, use the Metal Archives or MusicBrainz page URL. Otherwise enter the information manually.                                                                                                                                                                                        |
+| Discover didn’t find my band                                | Verify spelling. If several bands share the name, pick one in the window, or choose **None of the above** and enter the details yourself. |
 | No Schedule **Entry**                                       | You can view only — need schedule edit rights.                                                                                                                                                                                                                                                                               |
 | No **Publish**                                              | Need edit rights on at least Artists, Schedule, or Descriptions.                                                                                                                                                                                                                                                             |
 | **Nothing to publish** / green **Production is up to date** | Testing matches Production — make and save changes in Testing first, or wait for **…still saving…** to finish.                                                                                                                                                                                                               |

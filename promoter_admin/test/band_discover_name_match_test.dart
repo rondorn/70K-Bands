@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:promoter_admin/src/services/band_discover_service.dart';
+import 'package:promoter_admin/src/services/platform_http.dart';
 
 void main() {
   group('foldBandNameForMatch', () {
@@ -132,39 +133,65 @@ void main() {
   group('musicBrainzArtistMatchesExactName', () {
     test('matches on Name ignoring case', () {
       expect(
-        musicBrainzArtistMatchesExactName(
-          {'name': 'Vreid', 'sort-name': 'Vreid'},
-          'vreid',
-        ),
+        musicBrainzArtistMatchesExactName({
+          'name': 'Vreid',
+          'sort-name': 'Vreid',
+        }, 'vreid'),
         isTrue,
       );
     });
 
     test('matches folded Name and Sort Name with special characters', () {
       expect(
-        musicBrainzArtistMatchesExactName(
-          {'name': 'Green Jellÿ', 'sort-name': 'Green Jelly'},
-          'Green Jelly',
-        ),
+        musicBrainzArtistMatchesExactName({
+          'name': 'Green Jellÿ',
+          'sort-name': 'Green Jelly',
+        }, 'Green Jelly'),
         isTrue,
       );
       expect(
-        musicBrainzArtistMatchesExactName(
-          {'name': 'Gürschach', 'sort-name': 'Gürschach'},
-          'Gurschach',
-        ),
+        musicBrainzArtistMatchesExactName({
+          'name': 'Gürschach',
+          'sort-name': 'Gürschach',
+        }, 'Gurschach'),
         isTrue,
       );
     });
 
     test('does not match unrelated names', () {
       expect(
-        musicBrainzArtistMatchesExactName(
-          {'name': 'Green Day', 'sort-name': 'Green Day'},
-          'Green Jelly',
-        ),
+        musicBrainzArtistMatchesExactName({
+          'name': 'Green Day',
+          'sort-name': 'Green Day',
+        }, 'Green Jelly'),
         isFalse,
       );
+    });
+  });
+
+  group('bandLinkFieldForUrl', () {
+    test('sends MusicBrainz URLs to the MusicBrainz field', () {
+      expect(
+        bandLinkFieldForUrl(
+          'https://musicbrainz.org/artist/f291ffa8-891c-46ae-ba5e-fd3c53db56f0',
+        ),
+        StoredBandLinkField.musicBrainz,
+      );
+    });
+
+    test('sends Metal Archives URLs to the Metal Archives field', () {
+      expect(
+        bandLinkFieldForUrl('https://www.metal-archives.com/bands/Exhumed/143'),
+        StoredBandLinkField.metalArchives,
+      );
+    });
+
+    test('defaults other URLs to the Metal Archives field', () {
+      expect(
+        bandLinkFieldForUrl('https://example.com/band'),
+        StoredBandLinkField.metalArchives,
+      );
+      expect(bandLinkFieldForUrl(''), StoredBandLinkField.metalArchives);
     });
   });
 
@@ -181,5 +208,200 @@ void main() {
       expect(musicBrainzSearchUrl('Green Jelly'), contains('type=artist'));
       expect(musicBrainzSearchUrl('Green Jelly'), contains('Green+Jelly'));
     });
+  });
+
+  group('MusicBrainz request policy', () {
+    test('does not send a browser user agent', () {
+      expect(kMusicBrainzUserAgent.toLowerCase(), isNot(contains('mozilla')));
+      expect(kMusicBrainzUserAgent, contains('github.com/rondorn/70K-Bands'));
+    });
+
+    test('searches the typed name once when folding only changes case', () {
+      expect(musicBrainzSearchQueries('Lockjaw'), ['Lockjaw']);
+      expect(musicBrainzSearchQueries('Gürschach'), ['Gürschach', 'gurschach']);
+    });
+
+    test('retries MusicBrainz 503 and stops on other statuses', () {
+      expect(
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: '1', attempt: 0),
+        const Duration(seconds: 1),
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: '1', attempt: 2),
+        isNull,
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 404, retryAfter: '1', attempt: 0),
+        isNull,
+      );
+    });
+  });
+
+  group('band discover choices', () {
+    test('Metal Archives page fields override the search row', () {
+      final choice = bandDiscoverChoiceFromMetalArchives(
+        hit: const MaBandSearchHit(
+          name: 'Lockjaw',
+          url: 'https://www.metal-archives.com/bands/Lockjaw/3540502393',
+          genre: 'Search Genre',
+          country: 'Search Country',
+        ),
+        page: {
+          'bandName': 'Lockjaw',
+          'genre': 'Melodic Groove Metal/Metalcore',
+          'country': 'United States',
+          'city': 'Fort Worth',
+          'state': 'TX',
+          'imageUrl': '//www.metal-archives.com/images/logo.png',
+          'metalArchives':
+              'https://www.metal-archives.com/bands/Lockjaw/3540502393',
+        },
+      );
+      expect(choice.sourceLabel, 'Metal Archives');
+      expect(choice.city, 'Fort Worth, TX');
+      expect(choice.country, 'United States');
+      expect(choice.genre, 'Melodic Groove Metal/Metalcore');
+      expect(choice.logoUrl, 'https://www.metal-archives.com/images/logo.png');
+    });
+
+    test('falls back to the search row when the page did not load', () {
+      final choice = bandDiscoverChoiceFromMetalArchives(
+        hit: const MaBandSearchHit(
+          name: 'Lockjaw',
+          url: 'https://www.metal-archives.com/bands/Lockjaw/60878',
+          genre: 'Doom/Power Metal',
+          country: 'United States',
+        ),
+      );
+      expect(choice.city, isEmpty);
+      expect(choice.country, 'United States');
+      expect(choice.genre, 'Doom/Power Metal');
+      expect(choice.logoUrl, isEmpty);
+    });
+
+    test('MusicBrainz industrial Lockjaw uses tags, city, and no country', () {
+      final choice = bandDiscoverChoiceFromMusicBrainz({
+        'id': '2cd0a0f6-cde2-44eb-8431-b0995460d03c',
+        'name': 'Lockjaw',
+        'disambiguation': 'industrial goth rock',
+        'area': {'name': 'Milwaukee', 'type': 'City'},
+        'begin-area': {'name': 'Milwaukee', 'type': 'City'},
+        'tags': [
+          {'name': 'industrial', 'count': 1},
+          {'name': 'gothic rock', 'count': 1},
+        ],
+      });
+      expect(choice.sourceLabel, 'MusicBrainz');
+      expect(choice.city, 'Milwaukee');
+      expect(choice.country, isEmpty);
+      expect(choice.genre, 'Industrial / Gothic Rock');
+      expect(
+        choice.musicBrainzUrl,
+        'https://musicbrainz.org/artist/2cd0a0f6-cde2-44eb-8431-b0995460d03c',
+      );
+      expect(choice.logoUrl, isEmpty);
+    });
+
+    test('MusicBrainz uses disambiguation when there are no tags', () {
+      final choice = bandDiscoverChoiceFromMusicBrainz({
+        'id': 'a75acf59-b46f-4529-b650-fa862f8f2944',
+        'name': 'Lockjaw',
+        'disambiguation': 'Metal/hard tock from TX',
+        'area': {'name': 'Dallas', 'type': 'City'},
+      });
+      expect(choice.city, 'Dallas');
+      expect(choice.genre, 'Metal/Hard Tock From TX');
+    });
+
+    test(
+      'drops a MusicBrainz row that points at a listed Metal Archives band',
+      () {
+        const maUrl = 'https://www.metal-archives.com/bands/Lockjaw/3540502393';
+        final shown = combineBandDiscoverChoices(
+          metalArchives: [
+            bandDiscoverChoiceFromMetalArchives(
+              hit: const MaBandSearchHit(
+                name: 'Lockjaw',
+                url: maUrl,
+                genre: 'Melodic Groove Metal/Metalcore',
+                country: 'United States',
+              ),
+            ),
+          ],
+          musicBrainz: [
+            bandDiscoverChoiceFromMusicBrainz({
+              'id': 'a75acf59-b46f-4529-b650-fa862f8f2944',
+              'name': 'Lockjaw',
+            }, metalArchivesUrl: maUrl),
+            bandDiscoverChoiceFromMusicBrainz({
+              'id': '2cd0a0f6-cde2-44eb-8431-b0995460d03c',
+              'name': 'Lockjaw',
+              'disambiguation': 'industrial goth rock',
+              'tags': [
+                {'name': 'industrial', 'count': 1},
+              ],
+            }),
+          ],
+        );
+        expect(shown, hasLength(2));
+        expect(shown.first.source, 'metal_archives');
+        expect(shown.last.source, 'musicbrainz');
+        expect(shown.last.genre, 'Industrial');
+      },
+    );
+
+    test(
+      'drops the MusicBrainz Exhumed that repeats a Metal Archives city',
+      () {
+        final shown = combineBandDiscoverChoices(
+          metalArchives: [
+            bandDiscoverChoiceFromMetalArchives(
+              hit: const MaBandSearchHit(
+                name: 'Exhumed',
+                url: 'https://www.metal-archives.com/bands/Exhumed/143',
+                genre: 'Goregrind (early); Death Metal/Grindcore (later)',
+                country: 'United States',
+              ),
+              page: const {'city': 'San Jose', 'state': 'CA'},
+            ),
+            bandDiscoverChoiceFromMetalArchives(
+              hit: const MaBandSearchHit(
+                name: 'Exhumed',
+                url: 'https://www.metal-archives.com/bands/Exhumed/999',
+                genre: 'Death Metal',
+                country: 'United States',
+              ),
+              page: const {'city': 'Easthampton', 'state': 'MA'},
+            ),
+          ],
+          musicBrainz: [
+            bandDiscoverChoiceFromMusicBrainz({
+              'id': '11111111-1111-1111-1111-111111111111',
+              'name': 'Exhumed',
+              'country': 'US',
+              'begin-area': {'name': 'San Jose', 'type': 'City'},
+              'tags': [
+                {'name': 'death metal', 'count': 2},
+                {'name': 'grindcore', 'count': 1},
+              ],
+            }),
+            bandDiscoverChoiceFromMusicBrainz({
+              'id': '22222222-2222-2222-2222-222222222222',
+              'name': 'Exhumed',
+              'country': 'Costa Rica',
+              'begin-area': {'name': 'San José', 'type': 'City'},
+              'disambiguation': 'Costa Rican band',
+            }),
+          ],
+        );
+        expect(shown, hasLength(3));
+        expect(
+          shown.where((choice) => choice.source == 'musicbrainz'),
+          hasLength(1),
+        );
+        expect(shown.last.country, 'Costa Rica');
+        expect(shown.last.city, 'San José');
+      },
+    );
   });
 }

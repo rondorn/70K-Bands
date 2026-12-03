@@ -15,6 +15,7 @@ import 'package:promoter_admin/src/theme/app_theme.dart';
 import 'package:promoter_admin/src/widgets/admin_list_filter_field.dart';
 import 'package:promoter_admin/src/widgets/admin_table_cells.dart';
 import 'package:promoter_admin/src/widgets/app_shell.dart';
+import 'package:promoter_admin/src/widgets/band_discover_choice_dialog.dart';
 import 'package:promoter_admin/src/widgets/centered_when_wrapped.dart';
 import 'package:promoter_admin/src/widgets/compact_section_list.dart';
 import 'package:promoter_admin/src/widgets/description_body_field.dart';
@@ -133,10 +134,7 @@ class _BandsSectionState extends State<BandsSection> {
       _daySelections = [DropdownOptions.empty];
       return;
     }
-    _daySelections = [
-      ...ordered,
-      if (keepTrailingBlank) DropdownOptions.empty,
-    ];
+    _daySelections = [...ordered, if (keepTrailingBlank) DropdownOptions.empty];
   }
 
   void _setDaySelection(int index, String? value) {
@@ -267,8 +265,14 @@ class _BandsSectionState extends State<BandsSection> {
 
   void _fillForm(BandRow band) {
     _name.text = band.name;
-    _metalArchives.text = band.fields['metalArchives'] ?? '';
-    _musicBrainz.clear();
+    final storedLink = (band.fields['metalArchives'] ?? '').trim();
+    if (bandLinkFieldForUrl(storedLink) == StoredBandLinkField.musicBrainz) {
+      _metalArchives.clear();
+      _musicBrainz.text = storedLink;
+    } else {
+      _metalArchives.text = storedLink;
+      _musicBrainz.clear();
+    }
     _latestAlbum.clear();
     _site.text = (band.fields['officalSite'] ?? '').trim();
     _image.text = displayShareUrl((band.fields['imageUrl'] ?? '').trim());
@@ -284,9 +288,7 @@ class _BandsSectionState extends State<BandsSection> {
       DayDateAlignment.parseDayTokens(band.day),
       preferredOrder: _approvedDays,
     );
-    _daySelections = days.isEmpty
-        ? [DropdownOptions.empty]
-        : [...days];
+    _daySelections = days.isEmpty ? [DropdownOptions.empty] : [...days];
     _discoverStatus = null;
     _discoverWarnings = null;
     _discoverPickListUrl = null;
@@ -471,13 +473,25 @@ class _BandsSectionState extends State<BandsSection> {
     );
   }
 
+  /// MusicBrainz is not its own CSV column. The saved Metal Archives cell
+  /// gets that URL when the Metal Archives field is blank. The fields
+  /// themselves stay as the user left them.
+  String _metalArchivesLinkForSave() {
+    final metalArchives = _metalArchives.text.trim();
+    final musicBrainz = _musicBrainz.text.trim();
+    if (metalArchives.isEmpty && musicBrainz.isNotEmpty) {
+      return musicBrainz;
+    }
+    return metalArchives;
+  }
+
   BandRow _rowFromForm(String name) {
     final fields = <String, String>{
       'bandName': name,
       'officalSite': _site.text.trim().isEmpty ? ' ' : _site.text.trim(),
       'imageUrl': _normalizeBandImageUrl(_image.text.trim()),
       'youtube': _youtube.text.trim().isEmpty ? ' ' : _youtube.text.trim(),
-      'metalArchives': _metalArchives.text.trim(),
+      'metalArchives': _metalArchivesLinkForSave(),
       'wikipedia': _wikipedia.text.trim().isEmpty
           ? ' '
           : _wikipedia.text.trim(),
@@ -581,8 +595,7 @@ class _BandsSectionState extends State<BandsSection> {
       } else if (mb.isNotEmpty) {
         _discoverStatus = 'Querying MusicBrainz…';
       } else {
-        _discoverStatus =
-            'Searching Metal Archives by exact name (then MusicBrainz)…';
+        _discoverStatus = 'Searching Metal Archives and MusicBrainz…';
       }
     });
     try {
@@ -592,6 +605,50 @@ class _BandsSectionState extends State<BandsSection> {
         bandName: band,
       );
       if (!mounted) return;
+      if (result.needsChoice) {
+        setState(() => _discovering = false);
+        final choice = await showBandDiscoverChoiceDialog(
+          context: context,
+          bandName: band,
+          choices: result.choices,
+          warning: result.warnings.join(' '),
+        );
+        if (!mounted) return;
+        if (choice == null) {
+          setState(() {
+            _discovering = false;
+            _discoverStatus =
+                'None of the matches were selected. Fill the form yourself, '
+                'or paste a page URL and Discover again.';
+            _discoverWarnings = result.warnings.isEmpty
+                ? null
+                : result.warnings.join(' ');
+            _discoverPickListUrl = null;
+            _discoverPickListLabel = null;
+          });
+          return;
+        }
+        setState(() {
+          _discovering = true;
+          _discoverStatus =
+              'Loading ${choice.name} from ${choice.sourceLabel}…';
+          _discoverWarnings = null;
+          _discoverPickListUrl = null;
+          _discoverPickListLabel = null;
+        });
+        final picked = await _discover.discover(
+          metalArchivesUrl: choice.source == 'musicbrainz'
+              ? ''
+              : choice.metalArchivesUrl,
+          musicBrainzUrl: choice.source == 'musicbrainz'
+              ? choice.musicBrainzUrl
+              : '',
+          bandName: choice.name,
+        );
+        if (!mounted) return;
+        _showDiscoverResult(picked);
+        return;
+      }
       if (!result.ok) {
         setState(() {
           _discovering = false;
@@ -608,38 +665,7 @@ class _BandsSectionState extends State<BandsSection> {
         });
         return;
       }
-      void fill(TextEditingController c, String key) {
-        final v = result.data[key];
-        if (v != null) c.text = v;
-      }
-
-      fill(_name, 'bandName');
-      fill(_metalArchives, 'metalArchives');
-      fill(_musicBrainz, 'musicBrainz');
-      fill(_latestAlbum, 'latestAlbum');
-      fill(_site, 'officalSite');
-      fill(_image, 'imageUrl');
-      fill(_youtube, 'youtube');
-      fill(_wikipedia, 'wikipedia');
-      fill(_country, 'country');
-      fill(_genre, 'genre');
-      if (_useCityState) {
-        fill(_city, 'city');
-        final stateRaw = result.data['state'];
-        if (stateRaw != null && stateRaw.trim().isNotEmpty) {
-          _state.text = _normalizedState(stateRaw);
-        }
-      }
-
-      setState(() {
-        _discovering = false;
-        _discoverStatus = 'Populated from ${result.source}.';
-        _discoverWarnings = result.warnings.isEmpty
-            ? null
-            : result.warnings.join(' ');
-        _discoverPickListUrl = null;
-        _discoverPickListLabel = null;
-      });
+      _showDiscoverResult(result);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -649,6 +675,57 @@ class _BandsSectionState extends State<BandsSection> {
         _discoverPickListLabel = null;
       });
     }
+  }
+
+  void _showDiscoverResult(DiscoverResult result) {
+    if (!result.ok) {
+      setState(() {
+        _discovering = false;
+        _discoverStatus = result.error;
+        _discoverWarnings = result.warnings.isEmpty
+            ? null
+            : result.warnings.join(' ');
+        _discoverPickListUrl = result.pickListUrl.isEmpty
+            ? null
+            : result.pickListUrl;
+        _discoverPickListLabel = result.pickListLabel.isEmpty
+            ? null
+            : result.pickListLabel;
+      });
+      return;
+    }
+    void fill(TextEditingController c, String key) {
+      final v = result.data[key];
+      if (v != null) c.text = v;
+    }
+
+    fill(_name, 'bandName');
+    fill(_metalArchives, 'metalArchives');
+    fill(_musicBrainz, 'musicBrainz');
+    fill(_latestAlbum, 'latestAlbum');
+    fill(_site, 'officalSite');
+    fill(_image, 'imageUrl');
+    fill(_youtube, 'youtube');
+    fill(_wikipedia, 'wikipedia');
+    fill(_country, 'country');
+    fill(_genre, 'genre');
+    if (_useCityState) {
+      fill(_city, 'city');
+      final stateRaw = result.data['state'];
+      if (stateRaw != null && stateRaw.trim().isNotEmpty) {
+        _state.text = _normalizedState(stateRaw);
+      }
+    }
+
+    setState(() {
+      _discovering = false;
+      _discoverStatus = 'Populated from ${result.source}.';
+      _discoverWarnings = result.warnings.isEmpty
+          ? null
+          : result.warnings.join(' ');
+      _discoverPickListUrl = null;
+      _discoverPickListLabel = null;
+    });
   }
 
   Future<void> _saveBand() async {
@@ -1225,10 +1302,10 @@ class _BandsSectionState extends State<BandsSection> {
                   ],
                   const HintText(
                     'Standard: type the band name, click Discover, then verify. '
-                    'If several matches appear, research the links, paste the '
-                    'correct URL into Metal Archives or MusicBrainz below, and '
-                    'Discover again. You can always edit or replace any field by '
-                    'hand. Prefer a band page URL when name search is ambiguous.',
+                    'If several bands share that name, pick one from the list '
+                    '(logo, city, country, and genre), or choose None of the '
+                    'above and fill the form yourself. You can always edit or '
+                    'replace any field by hand.',
                   ),
                 ],
               ),
@@ -1263,8 +1340,7 @@ class _BandsSectionState extends State<BandsSection> {
                     ),
                   ),
                   const HintText(
-                    'Artist page URL (not saved to CSV). Used when Metal Archives '
-                    'is unavailable.',
+                    'Artist page URL. If Metal Archives is empty, this URL is saved in that CSV column.',
                   ),
                 ],
               ),
@@ -1413,10 +1489,10 @@ class _BandsSectionState extends State<BandsSection> {
                   HintText(
                     _approvedDays.isEmpty
                         ? 'No Day choices yet. Add approved Day labels under '
-                            'Settings (Days), then return here.'
+                              'Settings (Days), then return here.'
                         : 'Optional. Choices come from Settings → Days '
-                            '(same list as Schedule Entry). Use + when a band '
-                            'plays more than one day (stored as Day 1;Day 2).',
+                              '(same list as Schedule Entry). Use + when a band '
+                              'plays more than one day (stored as Day 1;Day 2).',
                   ),
                 ],
               ),

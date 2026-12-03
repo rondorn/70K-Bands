@@ -13,6 +13,11 @@ const kSafariUserAgent =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
     'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
 
+/// MusicBrainz puts browser user-agents on a shared limiter and answers
+/// HTTP 503. API calls need an application name and a contact URL.
+const kMusicBrainzUserAgent =
+    'OpenMetalFestAdmin (https://github.com/rondorn/70K-Bands)';
+
 /// Google Trust Services Root R4 — used by Cloudflare / metal-archives.com.
 ///
 /// Dart's BoringSSL on Windows does not always include (or lazy-load) this
@@ -43,8 +48,7 @@ p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD
 http.Client createMetalArchivesHttpClient() {
   final headers = {
     'User-Agent': kMetalArchivesUserAgent,
-    'Accept':
-        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'en-US,en;q=0.9',
   };
   if (Platform.isIOS || Platform.isMacOS) {

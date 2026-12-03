@@ -41,14 +41,12 @@ class BandDiscoverService {
     var mbUrl = musicBrainzUrl.trim();
     final inputName = bandName.trim();
 
-    if (maUrl.isNotEmpty &&
-        _mbArtistUrl.hasMatch(maUrl) &&
-        mbUrl.isEmpty) {
+    if (maUrl.isNotEmpty && _mbArtistUrl.hasMatch(maUrl) && mbUrl.isEmpty) {
       mbUrl = maUrl;
       maUrl = '';
     }
 
-    // Name-only: MA exact → unique use / multi reject; else MB exact same rules.
+    // Name-only: one clear band fills in. Several exact names open the chooser.
     if (maUrl.isEmpty && mbUrl.isEmpty) {
       if (inputName.isEmpty) {
         return DiscoverResult.fail(
@@ -107,8 +105,6 @@ class BandDiscoverService {
 
   Future<DiscoverResult> _discoverByExactName(String name) async {
     final warnings = <String>[];
-    final data = <String, String>{};
-    final sources = <String>[];
 
     List<MaBandSearchHit> maHits;
     try {
@@ -120,71 +116,201 @@ class BandDiscoverService {
       );
     }
 
-    if (maHits.length > 1) {
-      return DiscoverResult.fail(
-        _ambiguousMaMessage(name, maHits.length),
-        warnings,
-        pickListUrl: metalArchivesSearchUrl(name),
-        pickListLabel: 'Open Metal Archives results',
-      );
+    List<Map<String, dynamic>> mbArtists = const [];
+    Object? mbSearchError;
+    try {
+      mbArtists = await _searchMusicBrainzExactArtists(name);
+    } catch (e) {
+      mbSearchError = e;
     }
 
-    if (maHits.length == 1) {
-      try {
-        final ma = await _fromMetalArchives(maHits.first.url, name);
-        data.addAll({
-          for (final e in ma.data.entries)
-            if (e.value.trim().isNotEmpty) e.key: e.value,
-        });
-        warnings.addAll(ma.warnings);
-        sources.add('metal_archives');
-      } catch (e) {
-        return DiscoverResult.fail(
-          'Found "$name" on Metal Archives but could not load the page ($e).',
-          warnings,
-        );
-      }
-      // Unique MA hit → stop here. Do not call MusicBrainz.
-      return _finalizeDiscover(data, warnings, sources);
-    }
-
-    // Zero MA hits → MusicBrainz exact name.
-    final mb = await _lookupMusicBrainzExactName(name);
-    warnings.addAll(mb.warnings);
-    if (mb.status == ExactNameStatus.unique) {
-      data.addAll({
-        for (final e in mb.data.entries)
-          if (e.value.trim().isNotEmpty) e.key: e.value,
-      });
-      sources.add('musicbrainz');
-      return _finalizeDiscover(data, warnings, sources);
-    }
-    if (mb.status == ExactNameStatus.ambiguous) {
-      return DiscoverResult.fail(
-        'No Metal Archives match, but MusicBrainz has '
-        '${mb.matchCount} artists matching "$name". '
-        'Open the results, pick the correct artist, paste that URL into '
-        'MusicBrainz below, then Discover again.',
-        warnings,
-        pickListUrl: musicBrainzSearchUrl(name),
-        pickListLabel: 'Open MusicBrainz results',
-      );
-    }
-    if (mb.status == ExactNameStatus.error) {
+    if (maHits.isEmpty && mbSearchError != null) {
       return DiscoverResult.fail(
         'No exact match on Metal Archives, and MusicBrainz lookup failed'
-        '${mb.error.isEmpty ? '' : ' (${mb.error})'}. '
-        'Paste a band URL, or try again.',
+        ' ($mbSearchError). Paste a band URL, or try again.',
         warnings,
       );
     }
 
-    return DiscoverResult.fail(
-      '"$name" does not appear to exist on Metal Archives or MusicBrainz '
-      '(tight name match: case and accents like ü/u may differ). '
-      'Check the spelling, or paste a Metal Archives / MusicBrainz URL.',
+    if (maHits.isEmpty && mbArtists.isEmpty) {
+      return DiscoverResult.fail(
+        '"$name" does not appear to exist on Metal Archives or MusicBrainz '
+        '(tight name match: case and accents like ü/u may differ). '
+        'Check the spelling, or paste a Metal Archives / MusicBrainz URL.',
+        warnings,
+      );
+    }
+
+    // One Metal Archives band and no other exact-name artist: fill from MA.
+    if (maHits.length == 1 && mbArtists.isEmpty) {
+      if (mbSearchError != null) {
+        warnings.add(
+          'MusicBrainz search failed ($mbSearchError). '
+          'Filled from the only Metal Archives match.',
+        );
+      }
+      return _discoverFromMetalArchivesHit(maHits.first, name, warnings);
+    }
+
+    // No Metal Archives band and one MusicBrainz artist: fill from MB.
+    if (maHits.isEmpty && mbArtists.length == 1) {
+      return _discoverFromMusicBrainzArtist(mbArtists.first, name, warnings);
+    }
+
+    // One band on each site. If MusicBrainz points at that Metal Archives
+    // page, it is the same act — keep the Metal Archives fill. Otherwise
+    // the booked act may be the MusicBrainz-only artist.
+    if (maHits.length == 1 && mbArtists.length == 1) {
+      final sameBand = await _musicBrainzLinksToMetalArchives(
+        mbArtists.first,
+        maHits.first.url,
+      );
+      if (sameBand) {
+        return _discoverFromMetalArchivesHit(maHits.first, name, warnings);
+      }
+    }
+
+    if (mbSearchError != null) {
+      warnings.add(
+        'MusicBrainz search failed ($mbSearchError). '
+        'Only Metal Archives matches are listed.',
+      );
+    }
+
+    final maChoices = <BandDiscoverChoice>[];
+    for (final hit in maHits) {
+      maChoices.add(await _choiceFromMetalArchivesHit(hit, warnings));
+    }
+    final mbChoices = [
+      for (final artist in mbArtists) bandDiscoverChoiceFromMusicBrainz(artist),
+    ];
+    final choices = combineBandDiscoverChoices(
+      metalArchives: maChoices,
+      musicBrainz: mbChoices,
+    );
+    if (choices.length == 1) {
+      return _discoverFromChoice(choices.first, name, warnings);
+    }
+    if (choices.isEmpty) {
+      return DiscoverResult.fail(
+        '"$name" does not appear to exist on Metal Archives or MusicBrainz '
+        '(tight name match: case and accents like ü/u may differ). '
+        'Check the spelling, or paste a Metal Archives / MusicBrainz URL.',
+        warnings,
+      );
+    }
+    return DiscoverResult.choose(choices, warnings);
+  }
+
+  Future<DiscoverResult> _discoverFromChoice(
+    BandDiscoverChoice choice,
+    String name,
+    List<String> warnings,
+  ) {
+    if (choice.metalArchivesUrl.trim().isNotEmpty &&
+        choice.source != 'musicbrainz') {
+      return _discoverFromMetalArchivesHit(
+        MaBandSearchHit(name: choice.name, url: choice.metalArchivesUrl),
+        name,
+        warnings,
+      );
+    }
+    final mbid = musicBrainzArtistId(choice.musicBrainzUrl);
+    if (mbid == null) {
+      return Future.value(
+        DiscoverResult.fail(
+          'Could not load the selected band. Paste a page URL and try again.',
+          warnings,
+        ),
+      );
+    }
+    return _discoverFromMusicBrainzArtist(
+      {'id': mbid, 'name': choice.name},
+      name,
       warnings,
     );
+  }
+
+  Future<DiscoverResult> _discoverFromMetalArchivesHit(
+    MaBandSearchHit hit,
+    String name,
+    List<String> warnings,
+  ) async {
+    try {
+      final ma = await _fromMetalArchives(hit.url, name);
+      final data = <String, String>{
+        for (final e in ma.data.entries)
+          if (e.value.trim().isNotEmpty) e.key: e.value,
+      };
+      warnings.addAll(ma.warnings);
+      return _finalizeDiscover(data, warnings, const ['metal_archives']);
+    } catch (e) {
+      return DiscoverResult.fail(
+        'Found "$name" on Metal Archives but could not load the page ($e).',
+        warnings,
+      );
+    }
+  }
+
+  Future<DiscoverResult> _discoverFromMusicBrainzArtist(
+    Map<String, dynamic> artist,
+    String name,
+    List<String> warnings,
+  ) async {
+    final mbid = (artist['id'] ?? '').toString().trim();
+    if (mbid.isEmpty) {
+      return DiscoverResult.fail(
+        'MusicBrainz search returned no artist ID.',
+        warnings,
+      );
+    }
+    try {
+      final detail = await _fromMusicBrainzArtist(mbid, name);
+      final data = <String, String>{
+        for (final e in detail.data.entries)
+          if (e.value.trim().isNotEmpty) e.key: e.value,
+      };
+      warnings.addAll(detail.warnings);
+      return _finalizeDiscover(data, warnings, const ['musicbrainz']);
+    } catch (e) {
+      return DiscoverResult.fail(
+        'Found "$name" on MusicBrainz but could not load the artist ($e).',
+        warnings,
+      );
+    }
+  }
+
+  Future<BandDiscoverChoice> _choiceFromMetalArchivesHit(
+    MaBandSearchHit hit,
+    List<String> warnings,
+  ) async {
+    var page = <String, String>{};
+    try {
+      page = _parseMaBandPage(await _fetchHtml(hit.url), hit.url);
+    } catch (e) {
+      warnings.add(
+        'Could not load the Metal Archives page for ${hit.name} ($e).',
+      );
+    }
+    return bandDiscoverChoiceFromMetalArchives(hit: hit, page: page);
+  }
+
+  /// True when this MusicBrainz artist page links to [metalArchivesUrl].
+  /// A failed lookup returns false so the chooser stays on screen.
+  Future<bool> _musicBrainzLinksToMetalArchives(
+    Map<String, dynamic> artist,
+    String metalArchivesUrl,
+  ) async {
+    final maId = metalArchivesBandId(metalArchivesUrl);
+    final mbid = (artist['id'] ?? '').toString().trim();
+    if (maId == null || mbid.isEmpty) return false;
+    try {
+      final detail = await _mbGet('/artist/$mbid?inc=url-rels&fmt=json');
+      final linked = _urlContaining(detail, 'metal-archives.com');
+      return metalArchivesBandId(linked) == maId;
+    } catch (_) {
+      return false;
+    }
   }
 
   DiscoverResult _finalizeDiscover(
@@ -223,18 +349,14 @@ class BandDiscoverService {
   String _formatDiscoverSource(List<String> sources) {
     if (sources.isEmpty) return 'unknown';
     return sources
-        .map((s) => switch (s) {
-              'metal_archives' => 'Metal Archives',
-              'musicbrainz' => 'MusicBrainz',
-              _ => s,
-            })
+        .map(
+          (s) => switch (s) {
+            'metal_archives' => 'Metal Archives',
+            'musicbrainz' => 'MusicBrainz',
+            _ => s,
+          },
+        )
         .join(' + ');
-  }
-
-  String _ambiguousMaMessage(String name, int count) {
-    return 'Metal Archives has $count bands matching "$name". '
-        'Open the results, pick the correct band, paste that URL into '
-        'Metal Archives below, then Discover again.';
   }
 
   void _mergeMissing(Map<String, String> target, Map<String, String> incoming) {
@@ -247,10 +369,8 @@ class BandDiscoverService {
 
   // --- Metal Archives -------------------------------------------------------
 
-  Future<({Map<String, String> data, List<String> warnings})> _fromMetalArchives(
-    String url,
-    String fallbackName,
-  ) async {
+  Future<({Map<String, String> data, List<String> warnings})>
+  _fromMetalArchives(String url, String fallbackName) async {
     final warnings = <String>[];
     final match = _maBandUrl.firstMatch(url);
     if (match == null) {
@@ -372,7 +492,11 @@ class BandDiscoverService {
       final m = re.firstMatch(html);
       if (m == null) return '';
       return _decodeHtml(
-        m.group(1)!.replaceAll(RegExp(r'<[^>]+>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
+        m
+            .group(1)!
+            .replaceAll(RegExp(r'<[^>]+>'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim(),
       );
     }
 
@@ -406,19 +530,22 @@ class BandDiscoverService {
 
   String _parseLatestFullLength(String html) {
     var latest = '';
-    final rows = RegExp(r'<tr[\s\S]*?</tr>', caseSensitive: false).allMatches(html);
+    final rows = RegExp(
+      r'<tr[\s\S]*?</tr>',
+      caseSensitive: false,
+    ).allMatches(html);
     for (final row in rows) {
-      final cells = RegExp(r'<td[\s\S]*?</td>', caseSensitive: false)
-          .allMatches(row.group(0)!)
-          .map((c) => c.group(0)!)
-          .toList();
+      final cells = RegExp(
+        r'<td[\s\S]*?</td>',
+        caseSensitive: false,
+      ).allMatches(row.group(0)!).map((c) => c.group(0)!).toList();
       if (cells.length < 2) continue;
-      final typeText = cells[1]
-          .replaceAll(RegExp(r'<[^>]+>'), '')
-          .trim();
+      final typeText = cells[1].replaceAll(RegExp(r'<[^>]+>'), '').trim();
       if (typeText != 'Full-length') continue;
-      final link = RegExp(r'<a[^>]*>([^<]+)</a>', caseSensitive: false)
-          .firstMatch(cells[0]);
+      final link = RegExp(
+        r'<a[^>]*>([^<]+)</a>',
+        caseSensitive: false,
+      ).firstMatch(cells[0]);
       if (link != null) {
         latest = _decodeHtml(link.group(1)!.trim());
       }
@@ -428,11 +555,16 @@ class BandDiscoverService {
 
   String _parseFirstOfficialLink(String html) {
     var inOfficial = false;
-    final rows = RegExp(r'<tr[^>]*>([\s\S]*?)</tr>', caseSensitive: false)
-        .allMatches(html);
+    final rows = RegExp(
+      r'<tr[^>]*>([\s\S]*?)</tr>',
+      caseSensitive: false,
+    ).allMatches(html);
     for (final row in rows) {
       final full = row.group(0)!;
-      final idMatch = RegExp(r'id="([^"]+)"', caseSensitive: false).firstMatch(full);
+      final idMatch = RegExp(
+        r'id="([^"]+)"',
+        caseSensitive: false,
+      ).firstMatch(full);
       final rowId = idMatch?.group(1) ?? '';
       if (rowId.startsWith('header_Official') &&
           !rowId.toLowerCase().contains('merchandise')) {
@@ -441,7 +573,10 @@ class BandDiscoverService {
       }
       if (rowId.startsWith('header_') && inOfficial) break;
       if (!inOfficial) continue;
-      final href = RegExp(r'href="([^"]+)"', caseSensitive: false).firstMatch(full);
+      final href = RegExp(
+        r'href="([^"]+)"',
+        caseSensitive: false,
+      ).firstMatch(full);
       if (href != null) return href.group(1)!.trim();
     }
     return '';
@@ -449,10 +584,8 @@ class BandDiscoverService {
 
   // --- MusicBrainz ----------------------------------------------------------
 
-  Future<({Map<String, String> data, List<String> warnings})> _fromMusicBrainzUrl(
-    String url, {
-    required String fallbackName,
-  }) async {
+  Future<({Map<String, String> data, List<String> warnings})>
+  _fromMusicBrainzUrl(String url, {required String fallbackName}) async {
     final m = _mbArtistUrl.firstMatch(url.trim());
     if (m == null) {
       throw StateError(
@@ -514,63 +647,37 @@ class BandDiscoverService {
   }
 
   /// MusicBrainz open search, then keep only tight Discover matches on
-  /// name / sort-name (case + accent fold). Never auto-picks among duplicates.
-  Future<ExactNameLookup> _lookupMusicBrainzExactName(String name) async {
-    final warnings = <String>[];
-    try {
-      final queries = <String>{name};
-      final folded = foldBandNameForMatch(name);
-      if (folded.isNotEmpty) queries.add(folded);
-
-      final exactById = <String, Map>{};
-      for (final q in queries) {
-        final encoded = Uri.encodeQueryComponent(q);
-        final search =
-            await _mbGet('/artist/?query=$encoded&fmt=json&limit=25');
-        final artists = (search['artists'] as List<dynamic>?) ?? const [];
-        for (final raw in artists) {
-          if (raw is! Map) continue;
-          if (!musicBrainzArtistMatchesExactName(raw, name)) continue;
-          final id = (raw['id'] ?? '').toString();
-          if (id.isEmpty) continue;
-          exactById[id] = raw;
-        }
+  /// name / sort-name (case + accent fold). Does not pick among duplicates.
+  Future<List<Map<String, dynamic>>> _searchMusicBrainzExactArtists(
+    String name,
+  ) async {
+    final exactById = <String, Map<String, dynamic>>{};
+    for (final q in musicBrainzSearchQueries(name)) {
+      final encoded = Uri.encodeQueryComponent(q);
+      final search = await _mbGet('/artist/?query=$encoded&fmt=json&limit=100');
+      final artists = (search['artists'] as List<dynamic>?) ?? const [];
+      for (final raw in artists) {
+        if (raw is! Map) continue;
+        if (!musicBrainzArtistMatchesExactName(raw, name)) continue;
+        final artist = Map<String, dynamic>.from(raw);
+        final id = (artist['id'] ?? '').toString();
+        if (id.isEmpty) continue;
+        exactById.putIfAbsent(id, () => artist);
       }
-      final exact = exactById.values.toList();
-      if (exact.isEmpty) {
-        return ExactNameLookup.notFound(warnings);
-      }
-      if (exact.length > 1) {
-        return ExactNameLookup.ambiguous(exact.length, warnings);
-      }
-      final mbid = exact.first['id']?.toString() ?? '';
-      if (mbid.isEmpty) {
-        return ExactNameLookup.error(
-          'MusicBrainz search returned no artist ID.',
-          warnings,
-        );
-      }
-      final detail = await _fromMusicBrainzArtist(mbid, name);
-      warnings.addAll(detail.warnings);
-      return ExactNameLookup.unique(detail.data, warnings);
-    } catch (e) {
-      return ExactNameLookup.error(e.toString(), warnings);
     }
+    return exactById.values.toList();
   }
 
-  Future<({Map<String, String> data, List<String> warnings})> _fromMusicBrainzArtist(
-    String mbid,
-    String fallbackName,
-  ) async {
+  Future<({Map<String, String> data, List<String> warnings})>
+  _fromMusicBrainzArtist(String mbid, String fallbackName) async {
     final warnings = <String>[];
     final detail = await _mbGet(
       '/artist/$mbid?inc=url-rels+tags+genres+release-groups&fmt=json',
     );
 
-    final bandName =
-        (detail['name']?.toString() ?? '').trim().isNotEmpty
-            ? detail['name'].toString().trim()
-            : fallbackName.trim();
+    final bandName = (detail['name']?.toString() ?? '').trim().isNotEmpty
+        ? detail['name'].toString().trim()
+        : fallbackName.trim();
     if (bandName.isEmpty) {
       throw StateError('Could not determine band name from MusicBrainz.');
     }
@@ -588,7 +695,10 @@ class BandDiscoverService {
       metalArchives = _urlContaining(detail, 'metal-archives.com');
     }
 
-    var official = _urlForTypes(detail, const ['official homepage', 'official site']);
+    var official = _urlForTypes(detail, const [
+      'official homepage',
+      'official site',
+    ]);
     if (official.isEmpty) {
       official = _urlForTypes(detail, const ['bandcamp']);
     }
@@ -609,8 +719,8 @@ class BandDiscoverService {
     final data = <String, String>{
       'bandName': bandName,
       'musicBrainz': 'https://musicbrainz.org/artist/$mbid',
-      'country': _expandCountry(detail['country']?.toString() ?? ''),
-      'genre': _formatGenre(detail),
+      'country': expandMusicBrainzCountry(detail['country']?.toString() ?? ''),
+      'genre': formatMusicBrainzGenre(detail),
       'officalSite': _stripScheme(official),
       'wikipedia': wikipedia,
       'youtube': '',
@@ -652,7 +762,8 @@ class BandDiscoverService {
         if (code.isNotEmpty) return code;
       }
 
-      for (final isoCode in (area['iso-3166-2-codes'] as List<dynamic>?) ?? const []) {
+      for (final isoCode
+          in (area['iso-3166-2-codes'] as List<dynamic>?) ?? const []) {
         if (isoCode is! String) continue;
         if (!isoCode.toUpperCase().startsWith('US-')) continue;
         final suffix = isoCode.split('-').last.trim().toUpperCase();
@@ -667,8 +778,9 @@ class BandDiscoverService {
         final parentId = parent['id']?.toString() ?? '';
         if (parentId.isEmpty) continue;
 
-        final parentType =
-            (parent['type']?.toString() ?? '').trim().toLowerCase();
+        final parentType = (parent['type']?.toString() ?? '')
+            .trim()
+            .toLowerCase();
         final parentName = (parent['name']?.toString() ?? '').trim();
         if (parentType == 'subdivision') {
           final code = stateNameToCode(parentName);
@@ -688,26 +800,39 @@ class BandDiscoverService {
   }
 
   Future<Map<String, dynamic>> _mbGet(String path) async {
-    await _rateLimitMb();
     final url = 'https://musicbrainz.org/ws/2$path';
-    final resp = await http.get(
-      Uri.parse(url),
-      headers: {
-        'User-Agent': kSafariUserAgent,
-        'Accept': 'application/json',
-      },
-    ).timeout(const Duration(seconds: 30));
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw StateError('MusicBrainz HTTP ${resp.statusCode}');
+    Object? lastError;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      await _rateLimitMb();
+      final resp = await http
+          .get(
+            Uri.parse(url),
+            headers: {
+              'User-Agent': kMusicBrainzUserAgent,
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 30));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        return jsonDecode(resp.body) as Map<String, dynamic>;
+      }
+      lastError = StateError('MusicBrainz HTTP ${resp.statusCode}');
+      final retry = musicBrainzRetryDelay(
+        statusCode: resp.statusCode,
+        retryAfter: resp.headers['retry-after'],
+        attempt: attempt,
+      );
+      if (retry == null) throw lastError;
+      await Future<void>.delayed(retry);
     }
-    return jsonDecode(resp.body) as Map<String, dynamic>;
+    throw lastError ?? StateError('MusicBrainz request failed');
   }
 
   Future<void> _rateLimitMb() async {
     final last = _lastMbRequest;
     if (last != null) {
-      final wait = const Duration(milliseconds: 1100) -
-          DateTime.now().difference(last);
+      final wait =
+          const Duration(milliseconds: 1100) - DateTime.now().difference(last);
       if (!wait.isNegative) await Future<void>.delayed(wait);
     }
     _lastMbRequest = DateTime.now();
@@ -744,15 +869,16 @@ class BandDiscoverService {
   Future<String> _resolveMbImage(Map<String, dynamic> detail) async {
     // Prefer Cover Art Archive for latest album (Bandcamp scrape is heavier).
     final groups = (detail['release-groups'] as List<dynamic>?) ?? const [];
-    final albums = groups
-        .whereType<Map>()
-        .where((rg) => rg['primary-type'] == 'Album')
-        .toList()
-      ..sort((a, b) {
-        final da = (a['first-release-date'] ?? '').toString();
-        final db = (b['first-release-date'] ?? '').toString();
-        return db.compareTo(da);
-      });
+    final albums =
+        groups
+            .whereType<Map>()
+            .where((rg) => rg['primary-type'] == 'Album')
+            .toList()
+          ..sort((a, b) {
+            final da = (a['first-release-date'] ?? '').toString();
+            final db = (b['first-release-date'] ?? '').toString();
+            return db.compareTo(da);
+          });
     if (albums.isEmpty) {
       return '';
     }
@@ -760,23 +886,26 @@ class BandDiscoverService {
     if (rgId.isEmpty) return '';
     try {
       await _rateLimitMb();
-      final resp = await http.get(
-        Uri.parse('https://coverartarchive.org/release-group/$rgId'),
-        headers: {
-          'User-Agent': kSafariUserAgent,
-          'Accept': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 20));
+      final resp = await http
+          .get(
+            Uri.parse('https://coverartarchive.org/release-group/$rgId'),
+            headers: {
+              'User-Agent': kSafariUserAgent,
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
       if (resp.statusCode < 200 || resp.statusCode >= 300) return '';
       final payload = jsonDecode(resp.body) as Map<String, dynamic>;
       for (final image in (payload['images'] as List<dynamic>? ?? const [])) {
         if (image is! Map) continue;
         if (image['front'] == true) {
-          final url = (image['image'] ??
-                  (image['thumbnails'] is Map
-                      ? image['thumbnails']['large']
-                      : ''))
-              .toString();
+          final url =
+              (image['image'] ??
+                      (image['thumbnails'] is Map
+                          ? image['thumbnails']['large']
+                          : ''))
+                  .toString();
           if (url.isNotEmpty) {
             return url;
           }
@@ -791,7 +920,8 @@ class BandDiscoverService {
     for (final rel in (detail['relations'] as List<dynamic>? ?? const [])) {
       if (rel is! Map) continue;
       final relType = (rel['type'] ?? '').toString().toLowerCase();
-      final resource = ((rel['url'] is Map) ? rel['url']['resource'] : null)
+      final resource =
+          ((rel['url'] is Map) ? rel['url']['resource'] : null)
               ?.toString()
               .trim() ??
           '';
@@ -804,49 +934,12 @@ class BandDiscoverService {
     final n = needle.toLowerCase();
     for (final rel in (detail['relations'] as List<dynamic>? ?? const [])) {
       if (rel is! Map) continue;
-      final resource = ((rel['url'] is Map) ? rel['url']['resource'] : null)
+      final resource =
+          ((rel['url'] is Map) ? rel['url']['resource'] : null)
               ?.toString()
               .trim() ??
           '';
       if (resource.toLowerCase().contains(n)) return resource;
-    }
-    return '';
-  }
-
-  String _formatGenre(Map<String, dynamic> detail) {
-    String cap(String value) {
-      final parts = value.split('/').map((seg) {
-        return seg
-            .trim()
-            .split(RegExp(r'\s+'))
-            .where((w) => w.isNotEmpty)
-            .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
-            .join(' ');
-      });
-      return parts.join('/');
-    }
-
-    final genres = (detail['genres'] as List<dynamic>?) ?? const [];
-    if (genres.isNotEmpty) {
-      final ranked = [...genres.whereType<Map>()]
-        ..sort((a, b) =>
-            ((b['count'] as num?) ?? 0).compareTo((a['count'] as num?) ?? 0));
-      return ranked
-          .take(3)
-          .map((g) => cap((g['name'] ?? '').toString()))
-          .where((s) => s.isNotEmpty)
-          .join(' / ');
-    }
-    final tags = (detail['tags'] as List<dynamic>?) ?? const [];
-    if (tags.isNotEmpty) {
-      final ranked = [...tags.whereType<Map>()]
-        ..sort((a, b) =>
-            ((b['count'] as num?) ?? 0).compareTo((a['count'] as num?) ?? 0));
-      return ranked
-          .take(3)
-          .map((t) => cap((t['name'] ?? '').toString()))
-          .where((s) => s.isNotEmpty)
-          .join(' / ');
     }
     return '';
   }
@@ -856,17 +949,13 @@ class BandDiscoverService {
   http.Client _maHtmlClient() =>
       _htmlClient ??= createMetalArchivesHttpClient();
 
-  Future<String> _fetchHtml(String url) =>
-      _fetchMaBody(url, expectJson: false);
+  Future<String> _fetchHtml(String url) => _fetchMaBody(url, expectJson: false);
 
   bool _isAcceptableMaBody(String body, {required bool expectJson}) {
     return MaWebHtmlFetch.isAcceptableMaBody(body, expectJson: expectJson);
   }
 
-  Future<String> _fetchMaBody(
-    String url, {
-    required bool expectJson,
-  }) async {
+  Future<String> _fetchMaBody(String url, {required bool expectJson}) async {
     Object? lastError;
 
     // iOS: Cupertino/URLSession is often enough and much faster than WKWebView.
@@ -884,8 +973,7 @@ class BandDiscoverService {
             _isAcceptableMaBody(resp.body, expectJson: expectJson)) {
           return resp.body;
         }
-        lastError =
-            'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
+        lastError = 'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
       } catch (e) {
         lastError = e;
       }
@@ -898,8 +986,8 @@ class BandDiscoverService {
         final browserTimeout = Platform.isIOS
             ? const Duration(seconds: 32)
             : (MaWebHtmlFetch.windowsSessionWarm
-                ? const Duration(seconds: 18)
-                : const Duration(seconds: 50));
+                  ? const Duration(seconds: 18)
+                  : const Duration(seconds: 50));
         final html = await MaWebHtmlFetch.fetchHtml(
           url,
           expectJson: expectJson,
@@ -929,8 +1017,7 @@ class BandDiscoverService {
             _isAcceptableMaBody(resp.body, expectJson: expectJson)) {
           return resp.body;
         }
-        lastError =
-            'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
+        lastError = 'HTTP ${resp.statusCode} (${resp.body.length} bytes)';
       } catch (e) {
         lastError = e;
       }
@@ -956,14 +1043,7 @@ class BandDiscoverService {
     try {
       final result = await Process.run(
         Platform.isWindows ? 'curl.exe' : 'curl',
-        [
-          '-sL',
-          '--max-time',
-          '25',
-          '-A',
-          kMetalArchivesUserAgent,
-          url,
-        ],
+        ['-sL', '--max-time', '25', '-A', kMetalArchivesUserAgent, url],
       );
       final out = (result.stdout as String?) ?? '';
       if (result.exitCode == 0 &&
@@ -1008,47 +1088,6 @@ class BandDiscoverService {
         .replaceAll('&gt;', '>')
         .replaceAll('&nbsp;', ' ');
   }
-
-  String _expandCountry(String code) {
-    final raw = code.trim();
-    if (raw.isEmpty) return '';
-    if (raw.length > 3 || raw.contains(' ')) return raw;
-    const map = {
-      'US': 'United States',
-      'GB': 'United Kingdom',
-      'CA': 'Canada',
-      'DE': 'Germany',
-      'NO': 'Norway',
-      'SE': 'Sweden',
-      'FI': 'Finland',
-      'DK': 'Denmark',
-      'FR': 'France',
-      'NL': 'Netherlands',
-      'BE': 'Belgium',
-      'AT': 'Austria',
-      'CH': 'Switzerland',
-      'IT': 'Italy',
-      'ES': 'Spain',
-      'PT': 'Portugal',
-      'PL': 'Poland',
-      'CZ': 'Czechia',
-      'AU': 'Australia',
-      'NZ': 'New Zealand',
-      'JP': 'Japan',
-      'BR': 'Brazil',
-      'MX': 'Mexico',
-      'IE': 'Ireland',
-      'IS': 'Iceland',
-      'RU': 'Russia',
-      'UA': 'Ukraine',
-      'GR': 'Greece',
-      'TR': 'Turkey',
-      'CL': 'Chile',
-      'AR': 'Argentina',
-      'XW': 'Worldwide',
-    };
-    return map[raw.toUpperCase()] ?? raw;
-  }
 }
 
 class DiscoverResult {
@@ -1060,33 +1099,38 @@ class DiscoverResult {
     this.error = '',
     this.pickListUrl = '',
     this.pickListLabel = '',
+    this.choices = const [],
   });
 
   factory DiscoverResult.ok({
     required Map<String, String> data,
     required List<String> warnings,
     required String source,
-  }) =>
-      DiscoverResult._(
-        ok: true,
-        data: data,
-        warnings: warnings,
-        source: source,
-      );
+  }) => DiscoverResult._(
+    ok: true,
+    data: data,
+    warnings: warnings,
+    source: source,
+  );
 
   factory DiscoverResult.fail(
     String error,
     List<String> warnings, {
     String pickListUrl = '',
     String pickListLabel = '',
-  }) =>
-      DiscoverResult._(
-        ok: false,
-        error: error,
-        warnings: warnings,
-        pickListUrl: pickListUrl,
-        pickListLabel: pickListLabel,
-      );
+  }) => DiscoverResult._(
+    ok: false,
+    error: error,
+    warnings: warnings,
+    pickListUrl: pickListUrl,
+    pickListLabel: pickListLabel,
+  );
+
+  /// Several exact-name bands. The form stays empty until the user picks one.
+  factory DiscoverResult.choose(
+    List<BandDiscoverChoice> choices,
+    List<String> warnings,
+  ) => DiscoverResult._(ok: false, warnings: warnings, choices: choices);
 
   final bool ok;
   final Map<String, String> data;
@@ -1094,58 +1138,42 @@ class DiscoverResult {
   final String source;
   final String error;
 
-  /// Browser link to the open search results when Discover refuses to choose.
+  /// Browser link kept for older failure paths. Name search uses [choices].
   final String pickListUrl;
   final String pickListLabel;
+
+  /// Exact-name bands to show when [needsChoice] is true.
+  final List<BandDiscoverChoice> choices;
+
+  bool get needsChoice => choices.isNotEmpty;
 }
 
-enum ExactNameStatus { unique, ambiguous, notFound, error }
-
-class ExactNameLookup {
-  ExactNameLookup._({
-    required this.status,
-    this.data = const {},
-    this.warnings = const [],
-    this.matchCount = 0,
-    this.error = '',
+/// One exact-name band shown in the Discover chooser.
+class BandDiscoverChoice {
+  const BandDiscoverChoice({
+    required this.name,
+    required this.source,
+    this.logoUrl = '',
+    this.city = '',
+    this.country = '',
+    this.genre = '',
+    this.metalArchivesUrl = '',
+    this.musicBrainzUrl = '',
   });
 
-  factory ExactNameLookup.unique(
-    Map<String, String> data,
-    List<String> warnings,
-  ) =>
-      ExactNameLookup._(
-        status: ExactNameStatus.unique,
-        data: data,
-        warnings: warnings,
-        matchCount: 1,
-      );
+  final String name;
 
-  factory ExactNameLookup.ambiguous(int count, List<String> warnings) =>
-      ExactNameLookup._(
-        status: ExactNameStatus.ambiguous,
-        warnings: warnings,
-        matchCount: count,
-      );
+  /// `metal_archives` or `musicbrainz`.
+  final String source;
+  final String logoUrl;
+  final String city;
+  final String country;
+  final String genre;
+  final String metalArchivesUrl;
+  final String musicBrainzUrl;
 
-  factory ExactNameLookup.notFound(List<String> warnings) =>
-      ExactNameLookup._(
-        status: ExactNameStatus.notFound,
-        warnings: warnings,
-      );
-
-  factory ExactNameLookup.error(String error, List<String> warnings) =>
-      ExactNameLookup._(
-        status: ExactNameStatus.error,
-        warnings: warnings,
-        error: error,
-      );
-
-  final ExactNameStatus status;
-  final Map<String, String> data;
-  final List<String> warnings;
-  final int matchCount;
-  final String error;
+  String get sourceLabel =>
+      source == 'musicbrainz' ? 'MusicBrainz' : 'Metal Archives';
 }
 
 class MaBandSearchHit {
@@ -1164,23 +1192,291 @@ class MaBandSearchHit {
   final String formedYear;
 }
 
+/// Which editor field a stored lineup link belongs in.
+enum StoredBandLinkField { metalArchives, musicBrainz }
+
+/// MusicBrainz URLs open in the MusicBrainz field. Metal Archives URLs, and
+/// anything that is neither, open in the Metal Archives field.
+StoredBandLinkField bandLinkFieldForUrl(String url) {
+  final lower = url.trim().toLowerCase();
+  if (lower.contains('musicbrainz.org')) {
+    return StoredBandLinkField.musicBrainz;
+  }
+  return StoredBandLinkField.metalArchives;
+}
+
 /// Metal Archives band-name search results page for ambiguous Discover picks.
 String metalArchivesSearchUrl(String name) => Uri.https(
-      'www.metal-archives.com',
-      '/search',
-      {'searchString': name, 'type': 'band_name'},
-    ).toString();
+  'www.metal-archives.com',
+  '/search',
+  {'searchString': name, 'type': 'band_name'},
+).toString();
 
 /// MusicBrainz artist search results page for ambiguous Discover picks.
 String musicBrainzSearchUrl(String name) => Uri.https(
-      'musicbrainz.org',
-      '/search',
-      {
-        'query': name,
-        'type': 'artist',
-        'method': 'indexed',
-      },
-    ).toString();
+  'musicbrainz.org',
+  '/search',
+  {'query': name, 'type': 'artist', 'method': 'indexed'},
+).toString();
+
+/// Queries for a MusicBrainz name search.
+///
+/// Case-only variants are omitted. MusicBrainz already ignores case, and a
+/// second request for "lockjaw" after "Lockjaw" just burns the rate limit.
+/// A folded spelling is added when accents differ (Gürschach → gurschach).
+List<String> musicBrainzSearchQueries(String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return const [];
+  final queries = <String>[trimmed];
+  final folded = foldBandNameForMatch(trimmed);
+  if (folded.isNotEmpty && folded != trimmed.toLowerCase()) {
+    queries.add(folded);
+  }
+  return queries;
+}
+
+/// How long to wait before repeating a MusicBrainz call, or null to stop.
+///
+/// 503 and 429 are the rate-limit responses. [attempt] is zero-based.
+Duration? musicBrainzRetryDelay({
+  required int statusCode,
+  required String? retryAfter,
+  required int attempt,
+  int maxAttempts = 3,
+}) {
+  if (statusCode != 503 && statusCode != 429) return null;
+  if (attempt >= maxAttempts - 1) return null;
+  final seconds = int.tryParse((retryAfter ?? '').trim());
+  if (seconds != null && seconds > 0 && seconds <= 5) {
+    return Duration(seconds: seconds);
+  }
+  return const Duration(seconds: 1);
+}
+
+/// ISO country code from MusicBrainz, or the original text when it is already
+/// a name.
+String expandMusicBrainzCountry(String code) {
+  final raw = code.trim();
+  if (raw.isEmpty) return '';
+  if (raw.length > 3 || raw.contains(' ')) return raw;
+  const map = {
+    'US': 'United States',
+    'GB': 'United Kingdom',
+    'CA': 'Canada',
+    'DE': 'Germany',
+    'NO': 'Norway',
+    'SE': 'Sweden',
+    'FI': 'Finland',
+    'DK': 'Denmark',
+    'FR': 'France',
+    'NL': 'Netherlands',
+    'BE': 'Belgium',
+    'AT': 'Austria',
+    'CH': 'Switzerland',
+    'IT': 'Italy',
+    'ES': 'Spain',
+    'PT': 'Portugal',
+    'PL': 'Poland',
+    'CZ': 'Czechia',
+    'AU': 'Australia',
+    'NZ': 'New Zealand',
+    'JP': 'Japan',
+    'BR': 'Brazil',
+    'MX': 'Mexico',
+    'IE': 'Ireland',
+    'IS': 'Iceland',
+    'RU': 'Russia',
+    'UA': 'Ukraine',
+    'GR': 'Greece',
+    'TR': 'Turkey',
+    'CL': 'Chile',
+    'AR': 'Argentina',
+    'XW': 'Worldwide',
+  };
+  return map[raw.toUpperCase()] ?? raw;
+}
+
+/// Top MusicBrainz genres, then tags. Empty when the artist has neither.
+String formatMusicBrainzGenre(Map artist) {
+  String cap(String value) {
+    final parts = value.split('/').map((seg) {
+      return seg
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .map((w) {
+            if (w.length <= 3 &&
+                w == w.toUpperCase() &&
+                RegExp(r'^[A-Z0-9]+$').hasMatch(w)) {
+              return w;
+            }
+            return w[0].toUpperCase() + w.substring(1).toLowerCase();
+          })
+          .join(' ');
+    });
+    return parts.join('/');
+  }
+
+  final genres = (artist['genres'] as List<dynamic>?) ?? const [];
+  if (genres.isNotEmpty) {
+    final ranked = [...genres.whereType<Map>()]
+      ..sort(
+        (a, b) =>
+            ((b['count'] as num?) ?? 0).compareTo((a['count'] as num?) ?? 0),
+      );
+    return ranked
+        .take(3)
+        .map((g) => cap((g['name'] ?? '').toString()))
+        .where((s) => s.isNotEmpty)
+        .join(' / ');
+  }
+  final tags = (artist['tags'] as List<dynamic>?) ?? const [];
+  if (tags.isNotEmpty) {
+    final ranked = [...tags.whereType<Map>()]
+      ..sort(
+        (a, b) =>
+            ((b['count'] as num?) ?? 0).compareTo((a['count'] as num?) ?? 0),
+      );
+    return ranked
+        .take(3)
+        .map((t) => cap((t['name'] ?? '').toString()))
+        .where((s) => s.isNotEmpty)
+        .join(' / ');
+  }
+  return '';
+}
+
+/// Genre line for a chooser card: tags when present, otherwise the
+/// disambiguation comment (for example "industrial goth rock").
+String musicBrainzChoiceGenre(Map artist) {
+  final fromTags = formatMusicBrainzGenre(artist);
+  if (fromTags.isNotEmpty) return fromTags;
+  final raw = (artist['disambiguation'] ?? '').toString().trim();
+  if (raw.isEmpty) return '';
+  return formatMusicBrainzGenre({
+    'tags': [
+      {'name': raw, 'count': 1},
+    ],
+  });
+}
+
+String bandDiscoverCityLabel(String city, String state) {
+  final c = city.trim();
+  final s = state.trim();
+  if (c.isEmpty) return s;
+  if (s.isEmpty) return c;
+  return '$c, $s';
+}
+
+/// City name only, so "San Jose, CA" and "San Jose" compare as the same place.
+String bandDiscoverCityKey(String cityLabel) {
+  final head = cityLabel.split(',').first.trim();
+  return foldBandNameForMatch(head);
+}
+
+/// True when [musicBrainz] is the same act as a Metal Archives row.
+///
+/// A shared band-page URL matches. So does the same city, and the same
+/// country when both rows have one. Metal Archives is the row that stays.
+bool musicBrainzDuplicatesMetalArchives(
+  BandDiscoverChoice musicBrainz,
+  BandDiscoverChoice metalArchives,
+) {
+  final mbId = metalArchivesBandId(musicBrainz.metalArchivesUrl);
+  final maId = metalArchivesBandId(metalArchives.metalArchivesUrl);
+  if (mbId != null && maId != null && mbId == maId) return true;
+
+  final mbCity = bandDiscoverCityKey(musicBrainz.city);
+  final maCity = bandDiscoverCityKey(metalArchives.city);
+  if (mbCity.isEmpty || maCity.isEmpty || mbCity != maCity) return false;
+
+  final mbCountry = foldBandNameForMatch(musicBrainz.country);
+  final maCountry = foldBandNameForMatch(metalArchives.country);
+  if (mbCountry.isEmpty || maCountry.isEmpty) return true;
+  return mbCountry == maCountry;
+}
+
+String _absoluteDiscoverUrl(String url) {
+  final value = url.trim();
+  if (value.startsWith('//')) return 'https:$value';
+  return value;
+}
+
+/// Band id from a Metal Archives band page URL, if the URL is one.
+String? metalArchivesBandId(String url) {
+  final match = RegExp(
+    r'https?://(?:www\.)?metal-archives\.com/bands/[^/\s]+/(\d+)',
+    caseSensitive: false,
+  ).firstMatch(url.trim());
+  return match?.group(1);
+}
+
+/// Artist id from a MusicBrainz artist page URL.
+String? musicBrainzArtistId(String url) {
+  final match = RegExp(
+    r'https?://(?:www\.)?musicbrainz\.org/artist/'
+    r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})',
+    caseSensitive: false,
+  ).firstMatch(url.trim());
+  return match?.group(1)?.toLowerCase();
+}
+
+BandDiscoverChoice bandDiscoverChoiceFromMetalArchives({
+  required MaBandSearchHit hit,
+  Map<String, String> page = const {},
+}) {
+  String pick(String key, String fallback) {
+    final value = (page[key] ?? '').trim();
+    return value.isNotEmpty ? value : fallback;
+  }
+
+  return BandDiscoverChoice(
+    name: pick('bandName', hit.name),
+    source: 'metal_archives',
+    logoUrl: _absoluteDiscoverUrl(page['imageUrl'] ?? ''),
+    city: bandDiscoverCityLabel(page['city'] ?? '', page['state'] ?? ''),
+    country: pick('country', hit.country),
+    genre: pick('genre', hit.genre),
+    metalArchivesUrl: pick('metalArchives', hit.url),
+  );
+}
+
+BandDiscoverChoice bandDiscoverChoiceFromMusicBrainz(
+  Map artist, {
+  String metalArchivesUrl = '',
+  String logoUrl = '',
+}) {
+  final name = (artist['name'] ?? '').toString().trim();
+  final id = (artist['id'] ?? '').toString().trim();
+  final detail = Map<String, dynamic>.from(artist);
+  final location = parseMusicBrainzLocation(detail);
+  return BandDiscoverChoice(
+    name: name,
+    source: 'musicbrainz',
+    logoUrl: _absoluteDiscoverUrl(logoUrl),
+    city: bandDiscoverCityLabel(location.city, location.state),
+    country: expandMusicBrainzCountry((artist['country'] ?? '').toString()),
+    genre: musicBrainzChoiceGenre(artist),
+    metalArchivesUrl: metalArchivesUrl.trim(),
+    musicBrainzUrl: id.isEmpty ? '' : 'https://musicbrainz.org/artist/$id',
+  );
+}
+
+/// Metal Archives rows first. A MusicBrainz row is omitted when it is the
+/// same band as a Metal Archives row. Metal Archives wins the tie.
+List<BandDiscoverChoice> combineBandDiscoverChoices({
+  required List<BandDiscoverChoice> metalArchives,
+  required List<BandDiscoverChoice> musicBrainz,
+}) {
+  final mbOnly = <BandDiscoverChoice>[
+    for (final choice in musicBrainz)
+      if (!metalArchives.any(
+        (ma) => musicBrainzDuplicatesMetalArchives(choice, ma),
+      ))
+        choice,
+  ];
+  return [...metalArchives, ...mbOnly];
+}
 
 /// Fold band names for Discover matching: trim, lowercase, strip diacritics
 /// (ü→u, ñ→n / Spanish tilde, ÿ→y, …) and expand a few Latin ligatures (ß→ss).
@@ -1225,31 +1521,100 @@ bool musicBrainzArtistMatchesExactName(Map artist, String query) {
 
 /// Common Latin letters with diacritics → ASCII base (or ligature expansion).
 const _diacriticAscii = <String, String>{
-  'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'ā': 'a',
-  'ă': 'a', 'ą': 'a',
-  'ç': 'c', 'ć': 'c', 'ĉ': 'c', 'ċ': 'c', 'č': 'c',
-  'ď': 'd', 'đ': 'd', 'ð': 'd',
-  'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', 'ē': 'e', 'ĕ': 'e', 'ė': 'e',
-  'ę': 'e', 'ě': 'e',
-  'ĝ': 'g', 'ğ': 'g', 'ġ': 'g', 'ģ': 'g',
-  'ĥ': 'h', 'ħ': 'h',
-  'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ĩ': 'i', 'ī': 'i', 'ĭ': 'i',
-  'į': 'i', 'ı': 'i',
+  'à': 'a',
+  'á': 'a',
+  'â': 'a',
+  'ã': 'a',
+  'ä': 'a',
+  'å': 'a',
+  'ā': 'a',
+  'ă': 'a',
+  'ą': 'a',
+  'ç': 'c',
+  'ć': 'c',
+  'ĉ': 'c',
+  'ċ': 'c',
+  'č': 'c',
+  'ď': 'd',
+  'đ': 'd',
+  'ð': 'd',
+  'è': 'e',
+  'é': 'e',
+  'ê': 'e',
+  'ë': 'e',
+  'ē': 'e',
+  'ĕ': 'e',
+  'ė': 'e',
+  'ę': 'e',
+  'ě': 'e',
+  'ĝ': 'g',
+  'ğ': 'g',
+  'ġ': 'g',
+  'ģ': 'g',
+  'ĥ': 'h',
+  'ħ': 'h',
+  'ì': 'i',
+  'í': 'i',
+  'î': 'i',
+  'ï': 'i',
+  'ĩ': 'i',
+  'ī': 'i',
+  'ĭ': 'i',
+  'į': 'i',
+  'ı': 'i',
   'ĵ': 'j',
   'ķ': 'k',
-  'ĺ': 'l', 'ļ': 'l', 'ľ': 'l', 'ŀ': 'l', 'ł': 'l',
-  'ñ': 'n', 'ń': 'n', 'ņ': 'n', 'ň': 'n', 'ŉ': 'n', 'ŋ': 'n',
-  'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'ø': 'o', 'ō': 'o',
-  'ŏ': 'o', 'ő': 'o',
+  'ĺ': 'l',
+  'ļ': 'l',
+  'ľ': 'l',
+  'ŀ': 'l',
+  'ł': 'l',
+  'ñ': 'n',
+  'ń': 'n',
+  'ņ': 'n',
+  'ň': 'n',
+  'ŉ': 'n',
+  'ŋ': 'n',
+  'ò': 'o',
+  'ó': 'o',
+  'ô': 'o',
+  'õ': 'o',
+  'ö': 'o',
+  'ø': 'o',
+  'ō': 'o',
+  'ŏ': 'o',
+  'ő': 'o',
   'œ': 'oe',
-  'ŕ': 'r', 'ŗ': 'r', 'ř': 'r',
-  'ś': 's', 'ŝ': 's', 'ş': 's', 'š': 's', 'ș': 's', 'ß': 'ss',
-  'ţ': 't', 'ť': 't', 'ŧ': 't', 'ț': 't',
-  'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ũ': 'u', 'ū': 'u', 'ŭ': 'u',
-  'ů': 'u', 'ű': 'u', 'ų': 'u',
+  'ŕ': 'r',
+  'ŗ': 'r',
+  'ř': 'r',
+  'ś': 's',
+  'ŝ': 's',
+  'ş': 's',
+  'š': 's',
+  'ș': 's',
+  'ß': 'ss',
+  'ţ': 't',
+  'ť': 't',
+  'ŧ': 't',
+  'ț': 't',
+  'ù': 'u',
+  'ú': 'u',
+  'û': 'u',
+  'ü': 'u',
+  'ũ': 'u',
+  'ū': 'u',
+  'ŭ': 'u',
+  'ů': 'u',
+  'ű': 'u',
+  'ų': 'u',
   'ŵ': 'w',
-  'ý': 'y', 'ÿ': 'y', 'ŷ': 'y',
-  'ź': 'z', 'ż': 'z', 'ž': 'z',
+  'ý': 'y',
+  'ÿ': 'y',
+  'ŷ': 'y',
+  'ź': 'z',
+  'ż': 'z',
+  'ž': 'z',
   'æ': 'ae',
   'þ': 'th',
 };
@@ -1350,10 +1715,12 @@ MaBandSearchHit? parseMetalArchivesSearchHit(List<dynamic> row) {
     name: name,
     url: url,
     genre: row.length > 1 ? _decodeHtmlEntities(row[1].toString().trim()) : '',
-    country:
-        row.length > 2 ? _decodeHtmlEntities(row[2].toString().trim()) : '',
-    formedYear:
-        row.length > 3 ? _decodeHtmlEntities(row[3].toString().trim()) : '',
+    country: row.length > 2
+        ? _decodeHtmlEntities(row[2].toString().trim())
+        : '',
+    formedYear: row.length > 3
+        ? _decodeHtmlEntities(row[3].toString().trim())
+        : '',
   );
 }
 
