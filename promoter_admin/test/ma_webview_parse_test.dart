@@ -69,5 +69,32 @@ void main() {
 </body></html>
 ''';
     expect(MaWebHtmlFetch.isAcceptableMaBody(html, expectJson: false), isTrue);
+    expect(
+      MaWebHtmlFetch.webViewDocumentIsStuck(html, expectJson: false),
+      isFalse,
+    );
+  });
+
+  test('an unchanged short document is stuck, a challenge is not', () {
+    const shell = '<html><body>Edge error</body></html>';
+    expect(
+      MaWebHtmlFetch.webViewDocumentIsStuck(shell, expectJson: false),
+      isTrue,
+    );
+    expect(
+      MaWebHtmlFetch.webViewDocumentIsStuck('', expectJson: false),
+      isFalse,
+    );
+    expect(
+      MaWebHtmlFetch.webViewDocumentIsStuck(
+        '<html><title>Just a moment...</title></html>',
+        expectJson: false,
+      ),
+      isFalse,
+    );
+    expect(
+      MaWebHtmlFetch.webViewBodySnippet('  <html>\n<body>hi</body>  '),
+      '<html> <body>hi</body>',
+    );
   });
 }

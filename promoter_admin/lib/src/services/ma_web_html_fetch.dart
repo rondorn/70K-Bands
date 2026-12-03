@@ -126,7 +126,8 @@ class MaWebHtmlFetch {
           windowPosY: -32000,
         ),
       );
-      await webview.setWebviewWindowVisibility(false);
+      // Stay off-screen. Hiding the window with SW_HIDE leaves WebView2 on a
+      // few-hundred-byte document that never navigates.
       _windowsWebview = webview;
       // If the OS/plugin closes the window, drop the handle and recreate next time.
       // Cookies stay in [userData], so [_windowsWarm] can remain true.
@@ -155,9 +156,6 @@ class MaWebHtmlFetch {
       try {
         await view.stop();
       } catch (_) {}
-      try {
-        await view.setWebviewWindowVisibility(false);
-      } catch (_) {}
 
       // Edge's own user-agent. The allowlisted "70000tons" agent is sent on
       // the system HTTP request. Replacing this browser identity stops the
@@ -173,6 +171,8 @@ class MaWebHtmlFetch {
       );
       Object? lastError;
       var lastBody = '';
+      String? stuckBody;
+      DateTime? stuckSince;
       while (DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 400));
         try {
@@ -196,10 +196,25 @@ class MaWebHtmlFetch {
             return text;
           }
           if (looksLikeCloudflareChallenge(text)) {
+            stuckBody = null;
+            stuckSince = null;
             lastError = 'still on Cloudflare challenge (${text.length} bytes)';
             continue;
           }
           lastError = 'short or unexpected body (${text.length} bytes)';
+          // The Lockjaw failure stayed on one 784-byte document for the whole
+          // wait. The same unchanged page for a few seconds will not become
+          // a band page.
+          if (webViewDocumentIsStuck(text, expectJson: expectJson)) {
+            if (text != stuckBody) {
+              stuckBody = text;
+              stuckSince = DateTime.now();
+            } else if (stuckSince != null &&
+                DateTime.now().difference(stuckSince) >=
+                    const Duration(seconds: 4)) {
+              break;
+            }
+          }
         } catch (e) {
           lastError = e;
           // Window closed (onClose cleared the handle) — stop and recreate.
@@ -221,7 +236,8 @@ class MaWebHtmlFetch {
         ),
       );
       throw StateError(
-        'WebView2 timed out waiting for Metal Archives ($lastError).',
+        'WebView2 timed out waiting for Metal Archives ($lastError). '
+        'Page: ${webViewBodySnippet(lastBody)}',
       );
     }
 
@@ -349,6 +365,23 @@ class MaWebHtmlFetch {
         lower.contains('id="band_disco"') ||
         lower.contains('header_official') ||
         lower.contains('id="logo"');
+  }
+
+  /// A document that is neither a band page nor a Cloudflare check.
+  /// An empty string is still loading, so it is not stuck.
+  static bool webViewDocumentIsStuck(String body, {required bool expectJson}) {
+    if (body.trim().isEmpty) return false;
+    if (looksLikeCloudflareChallenge(body)) return false;
+    if (isAcceptableMaBody(body, expectJson: expectJson)) return false;
+    return true;
+  }
+
+  /// One line of the rejected document for the Discover warning.
+  static String webViewBodySnippet(String body) {
+    final flat = body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (flat.isEmpty) return '(empty)';
+    if (flat.length <= 180) return flat;
+    return '${flat.substring(0, 180)}…';
   }
 
   static bool looksLikeCloudflareChallenge(String body) {
