@@ -42,29 +42,32 @@ void main() {
 <tr><td><a href="https://absolutedarkness1.bandcamp.com/">Bandcamp</a></td></tr>
 </table>
 ''';
-    expect(
-      MaWebHtmlFetch.isAcceptableMaBody(html, expectJson: false),
-      isTrue,
-    );
+    expect(MaWebHtmlFetch.isAcceptableMaBody(html, expectJson: false), isTrue);
   });
 
   test('expectJson accepts HTML band links from WebView-painted ajax', () {
     const html = '''
 *<a href="https://www.metal-archives.com/bands/Absolute_Darkness/3540421383">Absolute Darkness</a>
 ''';
+    expect(MaWebHtmlFetch.isAcceptableMaBody(html, expectJson: true), isTrue);
+  });
+
+  test('a long page shell without band markup is not ready', () {
+    final shell =
+        '<html><body><table><tr><td>nav</td></tr></table>${'x' * 800}</body></html>';
     expect(
-      MaWebHtmlFetch.isAcceptableMaBody(html, expectJson: true),
-      isTrue,
+      MaWebHtmlFetch.isAcceptableMaBody(shell, expectJson: false),
+      isFalse,
     );
   });
 
-  test('expectJson accepts short JSON ajax payloads', () {
-    expect(
-      MaWebHtmlFetch.isAcceptableMaBody(
-        '{"aaData":[]}',
-        expectJson: true,
-      ),
-      isTrue,
-    );
+  test('a finished band page is ready', () {
+    const html = '''
+<html><body>
+<h1 class="band_name">Lockjaw</h1>
+<a id="logo" href="https://www.metal-archives.com/images/logo.jpg"></a>
+</body></html>
+''';
+    expect(MaWebHtmlFetch.isAcceptableMaBody(html, expectJson: false), isTrue);
   });
 }

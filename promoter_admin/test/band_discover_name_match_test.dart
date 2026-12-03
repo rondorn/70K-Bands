@@ -90,6 +90,28 @@ void main() {
       expect(hits.single.url, contains('3540421383'));
     });
 
+    test('scrapes genre and country from an HTML search table', () {
+      const body = '''
+<table>
+<tr>
+<td><a href="https://www.metal-archives.com/bands/Lockjaw/3540502393">Lockjaw</a></td>
+<td>Melodic Groove Metal/Metalcore</td>
+<td>United States</td>
+</tr>
+<tr>
+<td><a href="https://www.metal-archives.com/bands/Lockjaw/60878">Lockjaw</a></td>
+<td>Doom/Power Metal</td>
+<td>United States</td>
+</tr>
+</table>
+''';
+      final hits = parseMetalArchivesSearchResponse(body);
+      expect(hits, hasLength(2));
+      expect(hits.first.genre, 'Melodic Groove Metal/Metalcore');
+      expect(hits.first.country, 'United States');
+      expect(hits.last.genre, 'Doom/Power Metal');
+    });
+
     test('recovers when JSON decode would FormatException', () {
       // Mimics WebView returning markup where a bare * breaks jsonDecode.
       const body = '''

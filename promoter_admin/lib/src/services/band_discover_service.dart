@@ -1656,11 +1656,8 @@ List<MaBandSearchHit> parseMetalArchivesSearchResponse(String body) {
   // Always run when JSON yielded nothing — MA often returns markup-only bodies
   // through WebView (including a leading '*' on strong matches).
   if (byUrl.isEmpty) {
-    for (final match in _maSearchLink.allMatches(text)) {
-      final url = match.group(1)?.trim() ?? '';
-      final name = _decodeHtmlEntities(match.group(2)?.trim() ?? '');
-      if (url.isEmpty || name.isEmpty) continue;
-      absorb(MaBandSearchHit(name: name, url: url));
+    for (final hit in parseMetalArchivesSearchHtml(text)) {
+      absorb(hit);
     }
   }
 
@@ -1700,6 +1697,57 @@ String? _extractJsonObject(String body) {
   }
   // Incomplete object — still try decode from start.
   return body.substring(start);
+}
+
+/// Band rows from a Metal Archives search page, including genre and country
+/// when the result is a table instead of ajax JSON.
+List<MaBandSearchHit> parseMetalArchivesSearchHtml(String text) {
+  final fromRows = <MaBandSearchHit>[];
+  for (final row in RegExp(
+    r'<tr\b[^>]*>[\s\S]*?</tr>',
+    caseSensitive: false,
+  ).allMatches(text)) {
+    final hit = _hitFromSearchRowHtml(row.group(0)!);
+    if (hit != null) fromRows.add(hit);
+  }
+  if (fromRows.isNotEmpty) return fromRows;
+
+  final fromLinks = <MaBandSearchHit>[];
+  for (final match in _maSearchLink.allMatches(text)) {
+    final url = match.group(1)?.trim() ?? '';
+    final name = _decodeHtmlEntities(match.group(2)?.trim() ?? '');
+    if (url.isEmpty || name.isEmpty) continue;
+    fromLinks.add(MaBandSearchHit(name: name, url: url));
+  }
+  return fromLinks;
+}
+
+MaBandSearchHit? _hitFromSearchRowHtml(String row) {
+  final link = _maSearchLink.firstMatch(row);
+  if (link == null) return null;
+  final url = link.group(1)!.trim();
+  final name = _decodeHtmlEntities(link.group(2)!.trim());
+  if (url.isEmpty || name.isEmpty) return null;
+  final cells = RegExp(r'<td\b[^>]*>[\s\S]*?</td>', caseSensitive: false)
+      .allMatches(row)
+      .map((cell) => _cellText(cell.group(0)!))
+      .where((text) => text.isNotEmpty)
+      .toList();
+  return MaBandSearchHit(
+    name: name,
+    url: url,
+    genre: cells.length > 1 ? cells[1] : '',
+    country: cells.length > 2 ? cells[2] : '',
+  );
+}
+
+String _cellText(String cell) {
+  return _decodeHtmlEntities(
+    cell
+        .replaceAll(RegExp(r'<[^>]+>'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim(),
+  );
 }
 
 /// Parse one Metal Archives ajax-advanced band search row.

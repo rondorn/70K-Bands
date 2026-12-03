@@ -146,10 +146,21 @@ DesktopUpdateOffer? desktopUpdateOfferFromReleaseJson(
   return best;
 }
 
-/// Same choice as [desktopUpdateOfferFromReleaseJson], read from the public
-/// release page. Used when api.github.com is rate-limited (60 anonymous
-/// requests per hour). That page is what the Releases screen shows.
-DesktopUpdateOffer? desktopUpdateOfferFromReleasePage(
+/// Zip links found on a public release page.
+class ReleasePageAssets {
+  const ReleasePageAssets({this.offer, required this.sawZip});
+
+  /// Newest zip newer than the running app, if one was linked.
+  final DesktopUpdateOffer? offer;
+
+  /// True when the page linked a platform zip at any version.
+  final bool sawZip;
+}
+
+/// Same choice as [desktopUpdateOfferFromReleaseJson], read from public
+/// release HTML. The tag page lazy-loads assets, so the zip link is on
+/// `/releases/expanded_assets/<tag>`, not in the first HTML response.
+ReleasePageAssets readReleasePageAssets(
   String html, {
   required bool windows,
   required DesktopAppVersion current,
@@ -161,13 +172,15 @@ DesktopUpdateOffer? desktopUpdateOfferFromReleasePage(
     '(omf-admin-$platform-(\\d+(?:\\.\\d+)*)_(\\d+)\\.zip)',
   );
   DesktopUpdateOffer? best;
+  var sawZip = false;
   for (final match in pattern.allMatches(html)) {
+    sawZip = true;
     final name = match.group(1)!;
     final version = DesktopAppVersion.parse(match.group(2)!, match.group(3)!);
-    if (!(version > current)) continue;
     final url =
         'https://github.com/$repo/releases/download/'
         'omf-admin-$platform/$name';
+    if (!(version > current)) continue;
     if (best == null || version > best.version) {
       best = DesktopUpdateOffer(
         version: version,
@@ -176,11 +189,32 @@ DesktopUpdateOffer? desktopUpdateOfferFromReleasePage(
       );
     }
   }
-  return best;
+  return ReleasePageAssets(offer: best, sawZip: sawZip);
 }
+
+/// @nodoc
+DesktopUpdateOffer? desktopUpdateOfferFromReleasePage(
+  String html, {
+  required bool windows,
+  required DesktopAppVersion current,
+  String repo = desktopUpdateRepo,
+}) => readReleasePageAssets(
+  html,
+  windows: windows,
+  current: current,
+  repo: repo,
+).offer;
 
 Uri _releasePageUri(String tag) {
   return Uri.parse('https://github.com/$desktopUpdateRepo/releases/tag/$tag');
+}
+
+/// Asset list the Releases screen loads. Not counted against the anonymous
+/// api.github.com limit of 60 requests per hour.
+Uri _expandedAssetsUri(String tag) {
+  return Uri.parse(
+    'https://github.com/$desktopUpdateRepo/releases/expanded_assets/$tag',
+  );
 }
 
 class DesktopUpdateRateLimited implements Exception {
@@ -194,67 +228,18 @@ Future<DesktopUpdateOffer?> lookupDesktopUpdate({
   if (!desktopUpdatesSupported && current == null) return null;
   final info = current ?? await _currentVersion();
   final tag = Platform.isWindows ? 'omf-admin-windows' : 'omf-admin-macos';
-  final uri = Uri.parse(
-    'https://api.github.com/repos/$desktopUpdateRepo/releases/tags/$tag',
-  );
   final windows = Platform.isWindows;
   if (client == null && windows) {
-    try {
-      final body = await _windowsReleaseBody(uri);
-      if (body == null) return null;
-      return desktopUpdateOfferFromReleaseJson(
-        body,
-        windows: true,
-        current: info,
-      );
-    } on DesktopUpdateRateLimited {
-      final html = await _windowsReleaseBody(_releasePageUri(tag));
-      if (html == null) return null;
-      return desktopUpdateOfferFromReleasePage(
-        html,
-        windows: true,
-        current: info,
-      );
-    }
+    return _lookupWindowsDesktopUpdate(tag, info);
   }
   final httpClient = client ?? http.Client();
   final closeClient = client == null;
   try {
-    final response = await httpClient
-        .get(
-          uri,
-          headers: const {
-            'Accept': 'application/vnd.github+json',
-            'User-Agent': _userAgent,
-          },
-        )
-        .timeout(const Duration(seconds: 20));
-    if (response.statusCode == 200) {
-      return desktopUpdateOfferFromReleaseJson(
-        response.body,
-        windows: windows,
-        current: info,
-      );
-    }
-    if (response.statusCode == 404) return null;
-    if (response.statusCode == 403 || response.statusCode == 429) {
-      final page = await httpClient
-          .get(_releasePageUri(tag), headers: const {'User-Agent': _userAgent})
-          .timeout(const Duration(seconds: 20));
-      if (page.statusCode == 200) {
-        return desktopUpdateOfferFromReleasePage(
-          page.body,
-          windows: windows,
-          current: info,
-        );
-      }
-      throw StateError(
-        'GitHub update check is rate limited (HTTP ${response.statusCode}), '
-        'and the release page also failed (HTTP ${page.statusCode}).',
-      );
-    }
-    throw StateError(
-      'Could not check GitHub for an update (HTTP ${response.statusCode}).',
+    return await _lookupDesktopUpdateWithClient(
+      httpClient,
+      tag: tag,
+      windows: windows,
+      current: info,
     );
   } on StateError {
     rethrow;
@@ -262,6 +247,105 @@ Future<DesktopUpdateOffer?> lookupDesktopUpdate({
     throw StateError('Could not check GitHub for an update. $e');
   } finally {
     if (closeClient) httpClient.close();
+  }
+}
+
+Future<DesktopUpdateOffer?> _lookupDesktopUpdateWithClient(
+  http.Client httpClient, {
+  required String tag,
+  required bool windows,
+  required DesktopAppVersion current,
+}) async {
+  final expanded = await _githubGet(httpClient, _expandedAssetsUri(tag));
+  if (expanded.statusCode == 200) {
+    final read = readReleasePageAssets(
+      expanded.body,
+      windows: windows,
+      current: current,
+    );
+    if (read.sawZip) return read.offer;
+  }
+
+  final apiUri = Uri.parse(
+    'https://api.github.com/repos/$desktopUpdateRepo/releases/tags/$tag',
+  );
+  final response = await _githubGet(
+    httpClient,
+    apiUri,
+    accept: 'application/vnd.github+json',
+  );
+  if (response.statusCode == 200) {
+    return desktopUpdateOfferFromReleaseJson(
+      response.body,
+      windows: windows,
+      current: current,
+    );
+  }
+  if (response.statusCode == 404) return null;
+  if (response.statusCode == 403 || response.statusCode == 429) {
+    final page = await _githubGet(httpClient, _releasePageUri(tag));
+    if (page.statusCode == 200) {
+      final read = readReleasePageAssets(
+        page.body,
+        windows: windows,
+        current: current,
+      );
+      if (read.sawZip) return read.offer;
+    }
+    throw StateError(
+      'GitHub update check is rate limited (HTTP ${response.statusCode}) '
+      'and the release zip link could not be read.',
+    );
+  }
+  throw StateError(
+    'Could not check GitHub for an update (HTTP ${response.statusCode}).',
+  );
+}
+
+Future<http.Response> _githubGet(
+  http.Client client,
+  Uri uri, {
+  String accept = 'text/html',
+}) {
+  return client
+      .get(uri, headers: {'Accept': accept, 'User-Agent': _userAgent})
+      .timeout(const Duration(seconds: 20));
+}
+
+Future<DesktopUpdateOffer?> _lookupWindowsDesktopUpdate(
+  String tag,
+  DesktopAppVersion current,
+) async {
+  final expanded = await _windowsReleaseBody(_expandedAssetsUri(tag));
+  if (expanded != null) {
+    final read = readReleasePageAssets(
+      expanded,
+      windows: true,
+      current: current,
+    );
+    if (read.sawZip) return read.offer;
+  }
+  final apiUri = Uri.parse(
+    'https://api.github.com/repos/$desktopUpdateRepo/releases/tags/$tag',
+  );
+  try {
+    final body = await _windowsReleaseBody(apiUri);
+    if (body == null) return null;
+    return desktopUpdateOfferFromReleaseJson(
+      body,
+      windows: true,
+      current: current,
+    );
+  } on DesktopUpdateRateLimited {
+    final html = await _windowsReleaseBody(_releasePageUri(tag));
+    if (html != null) {
+      final read = readReleasePageAssets(html, windows: true, current: current);
+      if (read.sawZip) return read.offer;
+    }
+    throw StateError(
+      'GitHub update check is rate limited and the release zip link '
+      'could not be read.',
+    );
   }
 }
 

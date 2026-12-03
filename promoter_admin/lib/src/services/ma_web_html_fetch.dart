@@ -46,10 +46,7 @@ class MaWebHtmlFetch {
   /// True after at least one successful Windows WebView2 MA fetch this session.
   static bool get windowsSessionWarm => _windowsWarm;
 
-  static Future<String> fetchHtml(
-    String url, {
-    bool expectJson = false,
-  }) async {
+  static Future<String> fetchHtml(String url, {bool expectJson = false}) async {
     if (Platform.isIOS) {
       return _fetchIos(url);
     }
@@ -73,20 +70,20 @@ class MaWebHtmlFetch {
     return html;
   }
 
-  static Future<String> _fetchWindows(
-    String url, {
-    required bool expectJson,
-  }) {
+  static Future<String> _fetchWindows(String url, {required bool expectJson}) {
     // Chain callers so only one navigation runs at a time on the shared window.
     final previous = _windowsGate;
     final done = Completer<void>();
     _windowsGate = done.future;
-    final gateTimeout =
-        _windowsWarm ? const Duration(seconds: 18) : const Duration(seconds: 45);
+    final gateTimeout = _windowsWarm
+        ? const Duration(seconds: 18)
+        : const Duration(seconds: 45);
     return previous.then((_) async {
       try {
-        return await _fetchWindowsUnlocked(url, expectJson: expectJson)
-            .timeout(gateTimeout);
+        return await _fetchWindowsUnlocked(
+          url,
+          expectJson: expectJson,
+        ).timeout(gateTimeout);
       } finally {
         done.complete();
       }
@@ -130,11 +127,13 @@ class MaWebHtmlFetch {
       _windowsWebview = webview;
       // If the OS/plugin closes the window, drop the handle and recreate next time.
       // Cookies stay in [userData], so [_windowsWarm] can remain true.
-      unawaited(webview.onClose.then((_) {
-        if (identical(_windowsWebview, webview)) {
-          _windowsWebview = null;
-        }
-      }));
+      unawaited(
+        webview.onClose.then((_) {
+          if (identical(_windowsWebview, webview)) {
+            _windowsWebview = null;
+          }
+        }),
+      );
       creating.complete(webview);
       return webview;
     } catch (e, st) {
@@ -174,7 +173,9 @@ class MaWebHtmlFetch {
           final raw = await view.evaluateJavaScript(_extractBodyJs);
           final text = unwrapJsStringResult(raw);
           if (isAcceptableMaBody(text, expectJson: expectJson)) {
-            _windowsWarm = true;
+            // A JSON search is not a rendered band page. Keep the longer
+            // wait until a page with the band markup has actually loaded.
+            if (hasMaPageMarkers(text)) _windowsWarm = true;
             return text;
           }
           if (looksLikeCloudflareChallenge(text)) {
@@ -297,21 +298,29 @@ class MaWebHtmlFetch {
       return lower.contains('metal-archives.com/bands/') && body.length >= 40;
     }
     if (body.length < 20) return false;
+    if (hasMaPageMarkers(body)) return true;
     final lower = body.toLowerCase();
-    if (lower.contains('class="band_name"') ||
+    // A full document with only the site chrome (nav tables, a long shell)
+    // is not the band page yet. WebView2 hits that state before logo, city,
+    // country, and genre exist. Keep waiting.
+    if (lower.contains('<html') || lower.contains('<!doctype')) return false;
+    // ajax-list / fragments: shorter HTML tables without band_name markers.
+    if (lower.contains('<table') || lower.contains('<tr')) {
+      return body.length >= 200;
+    }
+    return false;
+  }
+
+  /// Band, discography, or logo markup from a finished Metal Archives page.
+  static bool hasMaPageMarkers(String body) {
+    final lower = body.toLowerCase();
+    return lower.contains('class="band_name"') ||
         lower.contains('var bandname =') ||
         lower.contains('id="band_stats"') ||
         lower.contains('class="display discog"') ||
         lower.contains('id="band_disco"') ||
         lower.contains('header_official') ||
-        lower.contains('id="logo"')) {
-      return true;
-    }
-    // ajax-list / fragments: shorter HTML tables without band_name markers.
-    if (lower.contains('<table') || lower.contains('<tr')) {
-      return body.length >= 200;
-    }
-    return body.length >= 500;
+        lower.contains('id="logo"');
   }
 
   static bool looksLikeCloudflareChallenge(String body) {
@@ -336,7 +345,8 @@ class MaWebHtmlFetch {
 
   static void _assertNotChallenge(String html) {
     final lower = html.toLowerCase();
-    final looksLikeMa = lower.contains('class="band_name"') ||
+    final looksLikeMa =
+        lower.contains('class="band_name"') ||
         lower.contains('var bandname =') ||
         lower.contains('id="band_stats"') ||
         lower.contains('class="display discog"') ||

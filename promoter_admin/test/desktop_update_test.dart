@@ -119,6 +119,50 @@ void main() {
     );
   });
 
+  test(
+    'asset list page supplies the zip when the API would be skipped',
+    () async {
+      final platform = Platform.isWindows ? 'windows' : 'macos';
+      final offer = await lookupDesktopUpdate(
+        client: _RoutingClient({
+          '/releases/expanded_assets/': (
+            200,
+            '<a href="/rondorn/70K-Bands/releases/download/omf-admin-$platform/'
+                'omf-admin-$platform-1.0.37_1.zip">zip</a>',
+          ),
+        }),
+        current: DesktopAppVersion.parse('1.0.36', '1'),
+      );
+      expect(offer, isNotNull);
+      expect(offer!.assetName, 'omf-admin-$platform-1.0.37_1.zip');
+      expect(
+        offer.downloadUrl,
+        'https://github.com/rondorn/70K-Bands/releases/download/'
+        'omf-admin-$platform/omf-admin-$platform-1.0.37_1.zip',
+      );
+    },
+  );
+
+  test(
+    'release notes that only name the zip are not treated as up to date',
+    () async {
+      expect(
+        lookupDesktopUpdate(
+          client: _RoutingClient({
+            '/releases/expanded_assets/': (
+              200,
+              '<p>Use the Assets zip below (omf-admin-macos-1.0.37_1.zip).</p>',
+            ),
+            '/releases/tags/': (403, '{"message":"rate limit"}'),
+            '/releases/tag/': (200, '<p>Staged from commit</p>'),
+          }),
+          current: DesktopAppVersion.parse('1.0.36', '1'),
+        ),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
+
   test('a rate-limited API check falls back to the release page', () async {
     final platform = Platform.isWindows ? 'windows' : 'macos';
     final offer = await lookupDesktopUpdate(
@@ -259,9 +303,12 @@ class _FakeClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    expect(request.url.path, contains('/releases/tags/omf-admin-'));
-    expect(request.url.path, isNot(contains('/releases/latest')));
     expect(request.headers['User-Agent'], 'OpenMetalFestAdmin');
+    expect(request.url.path, isNot(contains('/releases/latest')));
+    if (request.url.path.contains('/releases/expanded_assets/')) {
+      return http.StreamedResponse(Stream.value(const []), 404);
+    }
+    expect(request.url.path, contains('/releases/tags/omf-admin-'));
     return http.StreamedResponse(Stream.value(utf8.encode(body)), statusCode);
   }
 }
