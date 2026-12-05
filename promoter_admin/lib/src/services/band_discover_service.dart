@@ -10,7 +10,6 @@ import 'package:promoter_admin/src/services/location_parse.dart';
 import 'package:promoter_admin/src/services/ma_fetch_log.dart';
 import 'package:promoter_admin/src/services/ma_web_html_fetch.dart';
 import 'package:promoter_admin/src/services/platform_http.dart';
-import 'package:promoter_admin/src/services/windows_ma_http.dart';
 import 'package:promoter_admin/src/services/windows_system_http.dart';
 
 /// Default number of Discover lookups in flight.
@@ -1389,43 +1388,10 @@ class BandDiscoverService {
   }) async {
     Object? lastError;
 
-    // Mac and iOS use URLSession with the allowlisted agent. Windows uses
-    // the same agent and headers on the system HTTP stack. Dart's client is
-    // a different TLS stack; Metal Archives answers that one with HTTP 403,
-    // so it is not the Windows request.
-    if (Platform.isWindows) {
-      final started = DateTime.now();
-      _time('Windows system HTTP start $url');
-      final fetched = await WindowsMaHttp.fetch(url);
-      final accepted =
-          fetched.status != null &&
-          fetched.status! >= 200 &&
-          fetched.status! < 300 &&
-          _isAcceptableMaBody(fetched.body, expectJson: expectJson);
-      _time(
-        'Windows system HTTP ${accepted ? "accepted" : "rejected"} '
-        'status=${fetched.status ?? "none"} ${fetched.body.length} bytes $url',
-        took: DateTime.now().difference(started),
-      );
-      await MaFetchLog.append(
-        MaFetchLog.entry(
-          transport: 'winhttp',
-          url: url,
-          expectJson: expectJson,
-          elapsed: DateTime.now().difference(started),
-          accepted: accepted,
-          status: fetched.status,
-          sent: kMetalArchivesHtmlHeaders,
-          responseHeaders: fetched.headers,
-          body: fetched.body,
-          error: fetched.error,
-        ),
-      );
-      if (accepted) return fetched.body;
-      lastError = fetched.status == null
-          ? 'Windows HTTP failed (${fetched.error})'
-          : 'HTTP ${fetched.status} (${fetched.body.length} bytes)';
-    } else {
+    // Mac and iOS use URLSession with the allowlisted agent. Windows system
+    // HTTP is rejected with 403 on every Metal Archives URL, so those
+    // requests go straight to WebView2.
+    if (!Platform.isWindows) {
       final httpStarted = DateTime.now();
       try {
         final resp = await _maHtmlClient()
