@@ -12,8 +12,16 @@ import 'package:promoter_admin/src/services/ma_fetch_log.dart';
 /// shows immediately. The same lines are appended to `discover_timing.log`
 /// beside the Metal Archives fetch log.
 class DiscoverTiming {
+  static DiscoverTiming? active;
+
   DiscoverTiming() {
+    active = this;
     unawaited(_announceFile());
+  }
+
+  /// A step from Windows Metal Archives or another helper in this session.
+  static void note(String message, {Duration? took}) {
+    active?.event(message, took: took);
   }
 
   static const _channel = MethodChannel(

@@ -55,23 +55,60 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
   late List<BandDiscoverChoice> _choices;
   StreamSubscription<BandDiscoverChoice>? _covers;
   final _logos = _ChooserLogoMemory();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
     _choices = List<BandDiscoverChoice>.of(widget.choices);
     _covers = widget.coverUpdates?.listen(_onCover, onError: (_) {});
+    for (final choice in _choices) {
+      _rememberLogo(choice.logoUrl);
+    }
+  }
+
+  void _rememberLogo(String url) {
+    final resolved = resolvePreviewImageUrl(url);
+    if (resolved.isEmpty) return;
+    unawaited(
+      _logos.load(resolved, (url) => _readLogo(url)).then((_) {
+        if (!mounted) return;
+        _keepScroll(() => setState(() {}));
+      }),
+    );
+  }
+
+  void _keepScroll(VoidCallback change) {
+    final offset = _scroll.hasClients ? _scroll.offset : null;
+    change();
+    if (offset == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final max = _scroll.position.maxScrollExtent;
+      final target = offset.clamp(0.0, max);
+      if ((_scroll.offset - target).abs() > 0.5) {
+        _scroll.jumpTo(target);
+      }
+    });
+  }
+
+  Future<Uint8List?> _readLogo(String url) {
+    final load = widget.loadLogo;
+    if (load != null) return load(url);
+    return LogoFetcher.fetchBytes(url);
   }
 
   void _onCover(BandDiscoverChoice updated) {
     final next = applyDiscoverCoverUpdate(_choices, updated);
     if (identical(next, _choices) || !mounted) return;
-    setState(() => _choices = next);
+    _rememberLogo(updated.logoUrl);
+    _keepScroll(() => setState(() => _choices = next));
   }
 
   @override
   void dispose() {
     unawaited(_covers?.cancel() ?? Future<void>.value());
+    _scroll.dispose();
     _logos.clear();
     super.dispose();
   }
@@ -105,6 +142,8 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
             const SizedBox(height: 12),
             Expanded(
               child: ListView.separated(
+                controller: _scroll,
+                primary: false,
                 addAutomaticKeepAlives: true,
                 itemCount: _choices.length,
                 separatorBuilder: (context, index) => const SizedBox(height: 8),
@@ -239,17 +278,41 @@ class _ChoiceCard extends StatelessWidget {
   }
 }
 
-/// Bytes for logos already shown in this chooser. Cleared when it closes.
+/// Bytes for logos already fetched for this chooser, including rows that
+/// are not on screen. Cleared when the dialog closes.
 class _ChooserLogoMemory {
   final _bytes = <String, Uint8List>{};
+  final _loading = <String, Future<void>>{};
 
   Uint8List? operator [](String url) => _bytes[url];
 
-  void put(String url, Uint8List bytes) {
-    _bytes[url] = bytes;
+  Future<void> load(String url, Future<Uint8List?> Function(String url) fetch) {
+    if (_bytes.containsKey(url)) return Future<void>.value();
+    return _loading[url] ??= _store(url, fetch);
   }
 
-  void clear() => _bytes.clear();
+  Future<void> _store(
+    String url,
+    Future<Uint8List?> Function(String url) fetch,
+  ) async {
+    try {
+      final raw = await fetch(url);
+      if (raw == null) return;
+      final processed = LogoFetcher.isMetalArchivesHost(url)
+          ? (knockoutPureBlackPreview(raw) ?? raw)
+          : raw;
+      _bytes[url] = processed;
+    } catch (_) {
+      // A missing picture stays on "No logo". The next row still loads.
+    } finally {
+      _loading.remove(url);
+    }
+  }
+
+  void clear() {
+    _bytes.clear();
+    _loading.clear();
+  }
 }
 
 class _ChoiceLogo extends StatefulWidget {
@@ -305,27 +368,22 @@ class _ChoiceLogoState extends State<_ChoiceLogo>
     }
     _loading = true;
     _bytes = null;
-    _load(resolved);
+    final request = ++_request;
+    unawaited(
+      widget.logos.load(resolved, _fetch).then((_) {
+        if (!mounted || request != _request) return;
+        setState(() {
+          _loading = false;
+          _bytes = widget.logos[resolved];
+        });
+      }),
+    );
   }
 
-  Future<void> _load(String url) async {
-    final request = ++_request;
-    final raw = widget.loadLogo == null
-        ? await LogoFetcher.fetchBytes(url)
-        : await widget.loadLogo!(url);
-    if (!mounted || request != _request) return;
-    // Metal Archives logos use black as the page background. Album covers
-    // from Cover Art Archive are real pictures and must stay intact.
-    final processed = raw == null
-        ? null
-        : (LogoFetcher.isMetalArchivesHost(url)
-              ? (knockoutPureBlackPreview(raw) ?? raw)
-              : raw);
-    if (processed != null) widget.logos.put(url, processed);
-    setState(() {
-      _loading = false;
-      _bytes = processed;
-    });
+  Future<Uint8List?> _fetch(String url) {
+    final load = widget.loadLogo;
+    if (load != null) return load(url);
+    return LogoFetcher.fetchBytes(url);
   }
 
   @override

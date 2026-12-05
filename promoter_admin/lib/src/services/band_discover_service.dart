@@ -66,6 +66,7 @@ class BandDiscoverService {
     _timing = timing;
     timing.event(
       'start name="${bandName.trim()}" '
+      'platform=${Platform.operatingSystem} '
       'ma="${metalArchivesUrl.trim()}" mb="${musicBrainzUrl.trim()}"',
     );
     try {
@@ -86,6 +87,7 @@ class BandDiscoverService {
 
   void _endTiming(DiscoverTiming timing) {
     timing.event('session end');
+    if (identical(DiscoverTiming.active, timing)) DiscoverTiming.active = null;
     if (identical(_timing, timing)) _timing = null;
   }
 
@@ -389,29 +391,42 @@ class BandDiscoverService {
     required void Function(BandDiscoverChoice choice) emit,
     required bool Function() isCancelled,
   }) async {
+    final pending = <({BandDiscoverChoice choice, Future<String> logo})>[];
     for (final choice in choices) {
       if (isCancelled()) return;
       final mbid = musicBrainzArtistId(choice.musicBrainzUrl);
       if (mbid == null || choice.logoUrl.trim().isNotEmpty) continue;
-      // TheAudioDB is a different host, so it overlaps the album browse.
-      final logo = TheAudioDb.logoUrl(mbid);
+      // TheAudioDB has its own pace, so every row starts now. MusicBrainz
+      // browses stay one at a time. Cover downloads do not wait for the
+      // next browse, and they do not wait for the row to be on screen.
+      pending.add((choice: choice, logo: TheAudioDb.logoUrl(mbid)));
+    }
+    final pictures = <Future<void>>[];
+    for (final item in pending) {
+      if (isCancelled()) break;
+      final mbid = musicBrainzArtistId(item.choice.musicBrainzUrl);
+      if (mbid == null) continue;
       final releaseGroupIds = await _browsePreviewReleaseGroups(
-        choice.name,
+        item.choice.name,
         mbid,
         isCancelled,
       );
       if (isCancelled()) {
-        unawaited(logo);
-        return;
+        unawaited(item.logo);
+        break;
       }
-      await _emitPreviewPicture(
-        choice,
-        logo: logo,
-        releaseGroupIds: releaseGroupIds,
-        emit: emit,
-        isCancelled: isCancelled,
+      pictures.add(
+        _emitPreviewPicture(
+          item.choice,
+          logo: item.logo,
+          releaseGroupIds: releaseGroupIds,
+          emit: emit,
+          isCancelled: isCancelled,
+        ),
       );
     }
+    if (isCancelled()) return;
+    await Future.wait(pictures);
   }
 
   /// Album browse first. A second browse runs only when that list is empty,
@@ -1380,12 +1395,18 @@ class BandDiscoverService {
     // so it is not the Windows request.
     if (Platform.isWindows) {
       final started = DateTime.now();
+      _time('Windows system HTTP start $url');
       final fetched = await WindowsMaHttp.fetch(url);
       final accepted =
           fetched.status != null &&
           fetched.status! >= 200 &&
           fetched.status! < 300 &&
           _isAcceptableMaBody(fetched.body, expectJson: expectJson);
+      _time(
+        'Windows system HTTP ${accepted ? "accepted" : "rejected"} '
+        'status=${fetched.status ?? "none"} ${fetched.body.length} bytes $url',
+        took: DateTime.now().difference(started),
+      );
       await MaFetchLog.append(
         MaFetchLog.entry(
           transport: 'winhttp',
@@ -1448,6 +1469,9 @@ class BandDiscoverService {
     // Hidden browser when the system client is blocked. iOS uses WKWebView.
     // Windows uses WebView2 and keeps polling until the page is actually there.
     if (MaWebHtmlFetch.isSupported) {
+      final browserStarted = DateTime.now();
+      final transport = Platform.isWindows ? 'Windows WebView2' : 'iOS WebView';
+      _time('$transport start warm=${MaWebHtmlFetch.windowsSessionWarm} $url');
       try {
         final browserTimeout = Platform.isIOS
             ? const Duration(seconds: 32)
@@ -1458,13 +1482,23 @@ class BandDiscoverService {
           url,
           expectJson: expectJson,
         ).timeout(browserTimeout);
-        if (_isAcceptableMaBody(html, expectJson: expectJson)) {
+        final accepted = _isAcceptableMaBody(html, expectJson: expectJson);
+        _time(
+          '$transport ${accepted ? "accepted" : "rejected"} '
+          '${html.length} bytes $url',
+          took: DateTime.now().difference(browserStarted),
+        );
+        if (accepted) {
           return html;
         }
         lastError = expectJson
             ? 'Browser fetch returned non-JSON or blocked body'
             : 'Browser fetch returned blocked or short HTML';
       } catch (e) {
+        _time(
+          '$transport failed $url ($e)',
+          took: DateTime.now().difference(browserStarted),
+        );
         lastError = e;
       }
     }

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:promoter_admin/src/services/discover_timing.dart';
 import 'package:promoter_admin/src/services/ma_fetch_log.dart';
 
 /// Fetches Metal Archives HTML/JSON through a real browser engine so Cloudflare
@@ -79,7 +80,15 @@ class MaWebHtmlFetch {
     final gateTimeout = _windowsWarm
         ? const Duration(seconds: 18)
         : const Duration(seconds: 45);
+    final queued = DateTime.now();
     return previous.then((_) async {
+      final waited = DateTime.now().difference(queued);
+      if (waited.inMilliseconds > 50) {
+        DiscoverTiming.note(
+          'Windows WebView2 waited for the shared window',
+          took: waited,
+        );
+      }
       try {
         return await _fetchWindowsUnlocked(
           url,
@@ -100,6 +109,8 @@ class MaWebHtmlFetch {
 
     final creating = Completer<Webview>();
     _windowsCreating = creating;
+    final started = DateTime.now();
+    DiscoverTiming.note('Windows WebView2 creating the hidden window');
     try {
       final available = await WebviewWindow.isWebviewAvailable();
       if (!available) {
@@ -129,6 +140,10 @@ class MaWebHtmlFetch {
       // Stay off-screen. Hiding the window with SW_HIDE leaves WebView2 on a
       // few-hundred-byte document that never navigates.
       _windowsWebview = webview;
+      DiscoverTiming.note(
+        'Windows WebView2 window ready',
+        took: DateTime.now().difference(started),
+      );
       // If the OS/plugin closes the window, drop the handle and recreate next time.
       // Cookies stay in [userData], so [_windowsWarm] can remain true.
       unawaited(
@@ -161,6 +176,7 @@ class MaWebHtmlFetch {
       // allow it. Nothing answers that on the second load, so the window stays
       // on the search JSON (the 784-byte aaData page). Navigate directly.
       view.launch(url, triggerOnUrlRequestEvent: false);
+      DiscoverTiming.note('Windows WebView2 navigating $url');
 
       // First hit needs CF time; warm hits after cookies exist are much faster.
       final started = DateTime.now();
