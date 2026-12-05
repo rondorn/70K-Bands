@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:promoter_admin/src/services/artists_export/artist_export_entry.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/services/platform_http.dart';
+import 'package:promoter_admin/src/services/windows_system_http.dart';
 
 class LogoFetcher {
   const LogoFetcher._();
@@ -23,8 +25,7 @@ class LogoFetcher {
 
   static bool isMetalArchivesHost(String url) {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-    return host == 'metal-archives.com' ||
-        host.endsWith('.metal-archives.com');
+    return host == 'metal-archives.com' || host.endsWith('.metal-archives.com');
   }
 
   /// Absolute URL for fetching: scheme if missing, then Dropbox share normalize.
@@ -47,8 +48,26 @@ class LogoFetcher {
     final normalized = normalizeFetchUrl(url);
     if (normalized.isEmpty) return null;
 
+    // Cover Art Archive on Windows: system HTTP, not Dart. Metal Archives
+    // is unchanged and still uses its own client below.
+    if (Platform.isWindows && isCoverArtHost(normalized)) {
+      final fetched = await WindowsSystemHttp.fetchBytes(
+        normalized,
+        userAgent: kSafariUserAgent,
+        accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+      );
+      if (fetched.status != null &&
+          fetched.status! >= 200 &&
+          fetched.status! < 300 &&
+          fetched.bytes.isNotEmpty) {
+        return fetched.bytes;
+      }
+      return null;
+    }
+
     final ownsClient = client == null;
-    final resolvedClient = client ??
+    final resolvedClient =
+        client ??
         (isMetalArchivesHost(normalized)
             ? createMetalArchivesHttpClient()
             : http.Client());
@@ -90,7 +109,8 @@ class LogoFetcher {
       (e) => isMetalArchivesHost(normalizeFetchUrl(e.imageUrl)),
     );
     final ownsMa = metalArchivesClient == null && needsMa;
-    final maClient = metalArchivesClient ??
+    final maClient =
+        metalArchivesClient ??
         (needsMa ? createMetalArchivesHttpClient() : null);
 
     Future<void> worker() async {
@@ -151,9 +171,8 @@ class LogoFetcher {
             attempt == maxAttempts) {
           return null;
         }
-        final wait = backoff?.call(attempt) ??
-            _retryAfterDelay(response) ??
-            delay;
+        final wait =
+            backoff?.call(attempt) ?? _retryAfterDelay(response) ?? delay;
         await Future<void>.delayed(wait);
         delay = Duration(
           milliseconds: (delay.inMilliseconds * 2).clamp(500, 8000),

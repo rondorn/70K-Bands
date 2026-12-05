@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:promoter_admin/src/services/band_discover_service.dart';
 import 'package:promoter_admin/src/services/platform_http.dart';
 import 'package:promoter_admin/src/services/windows_ma_http.dart';
+import 'package:promoter_admin/src/services/windows_system_http.dart';
 
 void main() {
   group('foldBandNameForMatch', () {
@@ -293,6 +294,122 @@ void main() {
         musicBrainzRetryDelay(statusCode: 404, retryAfter: '1', attempt: 0),
         isNull,
       );
+      expect(
+        musicBrainzRetryDelay(
+          statusCode: 503,
+          retryAfter: '1',
+          attempt: 0,
+          maxAttempts: 1,
+        ),
+        isNull,
+      );
+      expect(
+        musicBrainzRetryDelay(
+          statusCode: 503,
+          retryAfter: '1',
+          attempt: 0,
+          maxAttempts: 2,
+        ),
+        const Duration(seconds: 1),
+      );
+      expect(
+        musicBrainzRetryDelay(
+          statusCode: 503,
+          retryAfter: '1',
+          attempt: 1,
+          maxAttempts: 2,
+        ),
+        isNull,
+      );
+    });
+
+    test('album browse asks for ten albums and prefers the newest studio', () {
+      const artistId = 'ee2c4239-6a04-492a-a157-1382837962db';
+      final albums = musicBrainzAlbumBrowsePath(artistId);
+      final other = musicBrainzOtherReleaseBrowsePath(artistId);
+      expect(albums, startsWith('/release-group?'));
+      expect(albums, contains('artist=$artistId'));
+      expect(albums, contains('type=album'));
+      expect(albums, contains('limit=10'));
+      expect(albums, isNot(contains('inc=release-groups')));
+      expect(other, contains('limit=10'));
+      expect(other, isNot(contains('type=album')));
+      expect(
+        previewReleaseGroupIds({
+          'release-groups': [
+            {
+              'id': 'dirt',
+              'primary-type': 'Album',
+              'first-release-date': '2013-11-01',
+            },
+            {
+              'id': 'sound',
+              'primary-type': 'Album',
+              'first-release-date': '2013-04-02',
+            },
+            {
+              'id': 'white',
+              'primary-type': 'Album',
+              'first-release-date': '2018-02-01',
+            },
+            {
+              'id': 'live',
+              'primary-type': 'Album',
+              'first-release-date': '2020-01-01',
+              'secondary-types': ['Live'],
+            },
+            {
+              'id': 'single',
+              'primary-type': 'Single',
+              'first-release-date': '2024-01-01',
+            },
+          ],
+        }),
+        ['white', 'dirt', 'sound'],
+      );
+      expect(
+        previewReleaseGroupIds({
+          'release-groups': [
+            {
+              'id': 'ep',
+              'primary-type': 'EP',
+              'first-release-date': '2019-01-01',
+            },
+            {
+              'id': 'newer-single',
+              'primary-type': 'Single',
+              'first-release-date': '2021-05-01',
+            },
+          ],
+        }),
+        ['newer-single', 'ep'],
+      );
+      expect(previewReleaseGroupIds({'release-groups': []}), isEmpty);
+    });
+
+    test('cover update replaces only the matching MusicBrainz row', () {
+      const ma = BandDiscoverChoice(
+        name: 'Satan',
+        source: 'metal_archives',
+        metalArchivesUrl: 'https://www.metal-archives.com/bands/Satan/774',
+      );
+      const mb = BandDiscoverChoice(
+        name: 'Satan',
+        source: 'musicbrainz',
+        musicBrainzUrl:
+            'https://musicbrainz.org/artist/ee2c4239-6a04-492a-a157-1382837962db',
+      );
+      final updated = mb.copyWith(
+        logoUrl: 'https://coverartarchive.org/release-group/abc/front-250',
+      );
+      final original = [ma, mb];
+      final next = applyDiscoverCoverUpdate(original, updated);
+      expect(next[0], same(ma));
+      expect(next[1].logoUrl, contains('front-250'));
+      expect(
+        identical(applyDiscoverCoverUpdate(original, ma), original),
+        isTrue,
+      );
     });
   });
 
@@ -404,6 +521,10 @@ void main() {
         );
         expect(shown, hasLength(2));
         expect(shown.first.source, 'metal_archives');
+        expect(
+          shown.first.musicBrainzUrl,
+          contains('a75acf59-b46f-4529-b650-fa862f8f2944'),
+        );
         expect(shown.last.source, 'musicbrainz');
         expect(shown.last.genre, 'Industrial');
       },
@@ -455,6 +576,11 @@ void main() {
         );
         expect(shown, hasLength(3));
         expect(
+          shown.first.musicBrainzUrl,
+          contains('11111111-1111-1111-1111-111111111111'),
+        );
+        expect(shown[1].musicBrainzUrl, isEmpty);
+        expect(
           shown.where((choice) => choice.source == 'musicbrainz'),
           hasLength(1),
         );
@@ -462,5 +588,121 @@ void main() {
         expect(shown.last.city, 'San José');
       },
     );
+  });
+
+  group('coverArtFrontUrl', () {
+    const payload = {
+      'images': [
+        {'front': false, 'image': 'https://coverartarchive.org/back.jpg'},
+        {
+          'front': true,
+          'image': 'https://coverartarchive.org/front.jpg',
+          'thumbnails': {
+            '250': 'https://coverartarchive.org/front-250.jpg',
+            'large': 'https://coverartarchive.org/front-large.jpg',
+          },
+        },
+      ],
+    };
+
+    test('chooser preview uses the small front thumbnail', () {
+      expect(
+        coverArtFrontUrl(payload, preview: true),
+        'https://coverartarchive.org/front-250.jpg',
+      );
+    });
+
+    test('stored image uses the full front cover', () {
+      expect(
+        coverArtFrontUrl(payload),
+        'https://coverartarchive.org/front.jpg',
+      );
+    });
+
+    test('Windows cover request uses the system stack, not Metal Archives', () {
+      expect(
+        isCoverArtHost('https://coverartarchive.org/release-group/abc'),
+        isTrue,
+      );
+      expect(isCoverArtHost('https://ia801.archive.org/front-250.jpg'), isTrue);
+      expect(
+        isCoverArtHost('https://www.metal-archives.com/images/logo.png'),
+        isFalse,
+      );
+      final script = WindowsSystemHttp.script(
+        url: 'https://coverartarchive.org/release-group/abc',
+        bodyPath: r'C:\temp\body.bin',
+        headerPath: r'C:\temp\headers.txt',
+        userAgent: kSafariUserAgent,
+        accept: 'application/json',
+        binary: false,
+      );
+      expect(script, contains('https://coverartarchive.org/release-group/abc'));
+      expect(script, contains(kSafariUserAgent));
+      expect(script, contains('AllowAutoRedirect = \$true'));
+      expect(script, isNot(contains('70000tons')));
+      expect(script, isNot(contains('metal-archives.com')));
+    });
+  });
+
+  group('discover lookup concurrency', () {
+    test('runs at most three lookups at once and keeps order', () async {
+      var inFlight = 0;
+      var maxInFlight = 0;
+      final values = await mapWithConcurrency(
+        List<int>.generate(7, (index) => index),
+        (n) async {
+          inFlight++;
+          if (inFlight > maxInFlight) maxInFlight = inFlight;
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          inFlight--;
+          return n;
+        },
+      );
+      expect(maxInFlight, kDiscoverLookupConcurrency);
+      expect(values, [0, 1, 2, 3, 4, 5, 6]);
+    });
+
+    test('two lists share one cap of three', () async {
+      var inFlight = 0;
+      var maxInFlight = 0;
+      final slots = AsyncSlots(kDiscoverLookupConcurrency);
+      Future<int> work(int n) async {
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        inFlight--;
+        return n;
+      }
+
+      final both = await Future.wait([
+        mapWithConcurrency([1, 2, 3, 4], work, slots: slots),
+        mapWithConcurrency([5, 6, 7, 8], work, slots: slots),
+      ]);
+      expect(maxInFlight, lessThanOrEqualTo(kDiscoverLookupConcurrency));
+      expect(maxInFlight, greaterThan(1));
+      expect(both[0], [1, 2, 3, 4]);
+      expect(both[1], [5, 6, 7, 8]);
+    });
+
+    test('MusicBrainz calls stay spaced when several run together', () async {
+      final pacer = RequestPacer(const Duration(milliseconds: 40));
+      final started = DateTime.now();
+      await Future.wait([pacer.waitTurn(), pacer.waitTurn(), pacer.waitTurn()]);
+      final elapsed = DateTime.now().difference(started);
+      expect(elapsed.inMilliseconds, greaterThanOrEqualTo(70));
+    });
+
+    test('a MusicBrainz 503 holds the next call for Retry-After', () async {
+      final pacer = RequestPacer(const Duration(milliseconds: 20));
+      await pacer.waitTurn();
+      pacer.holdFor(const Duration(milliseconds: 80));
+      final started = DateTime.now();
+      await pacer.waitTurn();
+      expect(
+        DateTime.now().difference(started).inMilliseconds,
+        greaterThanOrEqualTo(70),
+      );
+    });
   });
 }

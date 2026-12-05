@@ -301,6 +301,14 @@ class _BandsSectionState extends State<BandsSection> {
     return stateNameToCode(trimmed);
   }
 
+  String _schemeStrippedImage(String raw) {
+    final value = raw.trim();
+    final lower = value.toLowerCase();
+    if (lower.startsWith('https://')) return value.substring(8);
+    if (lower.startsWith('http://')) return value.substring(7);
+    return value;
+  }
+
   String _normalizeBandImageUrl(String raw) {
     if (raw.isEmpty) return ' ';
     final lower = raw.toLowerCase();
@@ -604,15 +612,24 @@ class _BandsSectionState extends State<BandsSection> {
         musicBrainzUrl: mb,
         bandName: band,
       );
-      if (!mounted) return;
+      if (!mounted) {
+        result.cancelCoverPreview();
+        return;
+      }
       if (result.needsChoice) {
         setState(() => _discovering = false);
-        final choice = await showBandDiscoverChoiceDialog(
-          context: context,
-          bandName: band,
-          choices: result.choices,
-          warning: result.warnings.join(' '),
-        );
+        BandDiscoverChoice? choice;
+        try {
+          choice = await showBandDiscoverChoiceDialog(
+            context: context,
+            bandName: band,
+            choices: result.choices,
+            warning: result.warnings.join(' '),
+            coverUpdates: result.coverUpdates,
+          );
+        } finally {
+          result.cancelCoverPreview();
+        }
         if (!mounted) return;
         if (choice == null) {
           setState(() {
@@ -628,24 +645,29 @@ class _BandsSectionState extends State<BandsSection> {
           });
           return;
         }
+        final selected = choice;
         setState(() {
           _discovering = true;
           _discoverStatus =
-              'Loading ${choice.name} from ${choice.sourceLabel}…';
+              'Loading ${selected.name} from ${selected.sourceLabel}…';
           _discoverWarnings = null;
           _discoverPickListUrl = null;
           _discoverPickListLabel = null;
         });
         final picked = await _discover.discover(
-          metalArchivesUrl: choice.source == 'musicbrainz'
+          metalArchivesUrl: selected.source == 'musicbrainz'
               ? ''
-              : choice.metalArchivesUrl,
-          musicBrainzUrl: choice.source == 'musicbrainz'
-              ? choice.musicBrainzUrl
+              : selected.metalArchivesUrl,
+          musicBrainzUrl: selected.source == 'musicbrainz'
+              ? selected.musicBrainzUrl
               : '',
-          bandName: choice.name,
+          bandName: selected.name,
         );
         if (!mounted) return;
+        if ((picked.data['imageUrl'] ?? '').trim().isEmpty &&
+            selected.logoUrl.trim().isNotEmpty) {
+          picked.data['imageUrl'] = _schemeStrippedImage(selected.logoUrl);
+        }
         _showDiscoverResult(picked);
         return;
       }

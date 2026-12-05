@@ -24,8 +24,26 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerDesktopUpdateChannel(flutterViewController)
+    registerDiscoverTimingChannel(flutterViewController)
 
     super.awakeFromNib()
+  }
+}
+
+/// Flutter print() is buffered under Xcode. NSLog shows up in the debug
+/// console as each Discover step finishes.
+private func registerDiscoverTimingChannel(_ controller: FlutterViewController) {
+  let channel = FlutterMethodChannel(
+    name: "com.rdorn.open-metal-fest-admin/discover_timing",
+    binaryMessenger: controller.engine.binaryMessenger
+  )
+  channel.setMethodCallHandler { call, result in
+    guard call.method == "log" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    NSLog("%@", call.arguments as? String ?? "")
+    result(nil)
   }
 }
 

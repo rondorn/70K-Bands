@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:promoter_admin/src/services/band_discover_service.dart';
@@ -117,5 +121,141 @@ void main() {
 
     expect(closed, isTrue);
     expect(picked, isNull);
+  });
+
+  testWidgets('MusicBrainz row updates after the chooser is open', (
+    tester,
+  ) async {
+    final covers = StreamController<BandDiscoverChoice>(sync: true);
+    addTearDown(covers.close);
+    const industrial = BandDiscoverChoice(
+      name: 'Lockjaw',
+      source: 'musicbrainz',
+      city: 'Milwaukee',
+      genre: 'Industrial / Gothic Rock',
+      musicBrainzUrl:
+          'https://musicbrainz.org/artist/2cd0a0f6-cde2-44eb-8431-b0995460d03c',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return TextButton(
+                onPressed: () {
+                  showBandDiscoverChoiceDialog(
+                    context: context,
+                    bandName: 'Lockjaw',
+                    choices: const [industrial],
+                    coverUpdates: covers.stream,
+                  );
+                },
+                child: const Text('open'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Milwaukee'), findsOneWidget);
+    expect(find.textContaining('Chicago'), findsNothing);
+
+    covers.add(
+      const BandDiscoverChoice(
+        name: 'Lockjaw',
+        source: 'musicbrainz',
+        city: 'Chicago',
+        genre: 'Industrial / Gothic Rock',
+        musicBrainzUrl:
+            'https://musicbrainz.org/artist/2cd0a0f6-cde2-44eb-8431-b0995460d03c',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('Chicago'), findsOneWidget);
+    expect(find.textContaining('Milwaukee'), findsNothing);
+    expect(find.text('No logo'), findsOneWidget);
+  });
+
+  testWidgets('a loaded logo stays after it scrolls off and back', (
+    tester,
+  ) async {
+    final png = Uint8List.fromList(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      ),
+    );
+    var fetches = 0;
+    Future<Uint8List?> load(String url) async {
+      fetches++;
+      return png;
+    }
+
+    final choices = [
+      for (var i = 0; i < 24; i++)
+        BandDiscoverChoice(
+          name: 'Band $i',
+          source: 'musicbrainz',
+          logoUrl: i == 0
+              ? 'https://coverartarchive.org/release-group/abc/front-250'
+              : '',
+          musicBrainzUrl: 'https://musicbrainz.org/artist/band-$i',
+        ),
+    ];
+
+    Future<void> open() {
+      return showDialog<void>(
+        context: tester.element(find.text('open')),
+        builder: (context) => BandDiscoverChoiceDialog(
+          bandName: 'Satan',
+          choices: choices,
+          loadLogo: load,
+        ),
+      );
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) =>
+                TextButton(onPressed: open, child: const Text('open')),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump();
+    expect(fetches, 1);
+    expect(find.byType(Image), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Band 23'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Band 0'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Band 0'),
+      -300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(fetches, 1);
+    expect(find.byType(Image), findsOneWidget);
+
+    await tester.tap(find.text('None of the above'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump();
+    expect(fetches, 2);
   });
 }

@@ -1,13 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:promoter_admin/src/services/discover_timing.dart';
+import 'package:promoter_admin/src/services/theaudiodb.dart';
 import 'package:promoter_admin/src/services/location_parse.dart';
 import 'package:promoter_admin/src/services/ma_fetch_log.dart';
 import 'package:promoter_admin/src/services/ma_web_html_fetch.dart';
 import 'package:promoter_admin/src/services/platform_http.dart';
 import 'package:promoter_admin/src/services/windows_ma_http.dart';
+import 'package:promoter_admin/src/services/windows_system_http.dart';
+
+/// Default number of Discover lookups in flight.
+///
+/// Metal Archives page loads use 2 on Mac and 1 on iOS/Windows. MusicBrainz
+/// stays under its own one-request-per-second average via [RequestPacer].
+/// After the chooser opens, each row tries a logo first and then an album cover.
+const int kDiscoverLookupConcurrency = 3;
 
 /// Band discovery from Metal Archives and/or MusicBrainz (parity with web portal).
 class BandDiscoverService {
@@ -28,9 +39,57 @@ class BandDiscoverService {
     caseSensitive: false,
   );
 
-  DateTime? _lastMbRequest;
+  /// MusicBrainz allows an average of one request per second from an IP.
+  /// Crossing that makes it reject every later call with HTTP 503 until the
+  /// average falls. 1.5 seconds stays under that average, including a retry.
+  static const kMusicBrainzMinGap = Duration(milliseconds: 1500);
+
+  final _mbPacer = RequestPacer(kMusicBrainzMinGap);
+
+  /// Shared WebView fetches must stay one at a time (a second iOS load
+  /// cancels the first). Mac HTTP can do two before Metal Archives 429s.
+  late final AsyncSlots _maFetchSlots = AsyncSlots(
+    MaWebHtmlFetch.isSupported ? 1 : 2,
+  );
+
+  DiscoverTiming? _timing;
+
+  void _time(String message, {Duration? took}) =>
+      _timing?.event(message, took: took);
 
   Future<DiscoverResult> discover({
+    String metalArchivesUrl = '',
+    String musicBrainzUrl = '',
+    String bandName = '',
+  }) async {
+    final timing = DiscoverTiming();
+    _timing = timing;
+    timing.event(
+      'start name="${bandName.trim()}" '
+      'ma="${metalArchivesUrl.trim()}" mb="${musicBrainzUrl.trim()}"',
+    );
+    try {
+      final result = await _discoverOnce(
+        metalArchivesUrl: metalArchivesUrl,
+        musicBrainzUrl: musicBrainzUrl,
+        bandName: bandName,
+      );
+      // Picture lookups keep logging after the chooser opens. They end the
+      // session when the last one finishes or the dialog is dismissed.
+      if (!result.coverPreviewRunning) _endTiming(timing);
+      return result;
+    } catch (e) {
+      _endTiming(timing);
+      rethrow;
+    }
+  }
+
+  void _endTiming(DiscoverTiming timing) {
+    timing.event('session end');
+    if (identical(_timing, timing)) _timing = null;
+  }
+
+  Future<DiscoverResult> _discoverOnce({
     String metalArchivesUrl = '',
     String musicBrainzUrl = '',
     String bandName = '',
@@ -108,10 +167,48 @@ class BandDiscoverService {
   Future<DiscoverResult> _discoverByExactName(String name) async {
     final warnings = <String>[];
 
+    // Different hosts: search both at once, then keep MusicBrainz optional.
+    _time('name search "$name" — Metal Archives and MusicBrainz together');
+    final maStarted = DateTime.now();
+    final mbStarted = DateTime.now();
+    final maFuture = () async {
+      try {
+        final hits = await _searchMetalArchivesExact(name);
+        _time(
+          'Metal Archives search hits=${hits.length}',
+          took: DateTime.now().difference(maStarted),
+        );
+        return hits;
+      } catch (e) {
+        _time(
+          'Metal Archives search failed ($e)',
+          took: DateTime.now().difference(maStarted),
+        );
+        rethrow;
+      }
+    }();
+    final mbFuture = () async {
+      try {
+        final artists = await _searchMusicBrainzExactArtists(name);
+        _time(
+          'MusicBrainz search artists=${artists.length}',
+          took: DateTime.now().difference(mbStarted),
+        );
+        return artists;
+      } catch (e) {
+        _time(
+          'MusicBrainz search failed ($e)',
+          took: DateTime.now().difference(mbStarted),
+        );
+        rethrow;
+      }
+    }();
+
     List<MaBandSearchHit> maHits;
     try {
-      maHits = await _searchMetalArchivesExact(name);
+      maHits = await maFuture;
     } catch (e) {
+      await mbFuture.then((_) {}, onError: (_) {});
       return DiscoverResult.fail(
         'Metal Archives search failed ($e). Try again, or paste a band URL.',
         warnings,
@@ -121,7 +218,7 @@ class BandDiscoverService {
     List<Map<String, dynamic>> mbArtists = const [];
     Object? mbSearchError;
     try {
-      mbArtists = await _searchMusicBrainzExactArtists(name);
+      mbArtists = await mbFuture;
     } catch (e) {
       mbSearchError = e;
     }
@@ -179,10 +276,19 @@ class BandDiscoverService {
       );
     }
 
-    final maChoices = <BandDiscoverChoice>[];
-    for (final hit in maHits) {
-      maChoices.add(await _choiceFromMetalArchivesHit(hit, warnings));
-    }
+    _time(
+      'loading choices: Metal Archives pages=${maHits.length} '
+      'MusicBrainz rows=${mbArtists.length}',
+    );
+    // Metal Archives pages are fast. MusicBrainz rows use the search result
+    // immediately. A logo, or an album cover when there is no logo, streams
+    // in after the chooser is open.
+    final maConcurrency = MaWebHtmlFetch.isSupported ? 1 : 2;
+    final maChoices = await mapWithConcurrency(
+      maHits,
+      (hit) => _choiceFromMetalArchivesHit(hit, warnings),
+      concurrency: maConcurrency,
+    );
     final mbChoices = [
       for (final artist in mbArtists) bandDiscoverChoiceFromMusicBrainz(artist),
     ];
@@ -201,7 +307,217 @@ class BandDiscoverService {
         warnings,
       );
     }
-    return DiscoverResult.choose(choices, warnings);
+    final previewChoices = [
+      for (final choice in choices)
+        if (choice.logoUrl.trim().isEmpty &&
+            musicBrainzArtistId(choice.musicBrainzUrl) != null)
+          choice,
+    ];
+    final mbShown = choices
+        .where((choice) => choice.source == 'musicbrainz')
+        .length;
+    _time(
+      'chooser ready: Metal Archives=${maChoices.length} '
+      'MusicBrainz=$mbShown',
+    );
+    if (previewChoices.isEmpty) {
+      return DiscoverResult.choose(choices, warnings);
+    }
+    final preview = _startMusicBrainzCoverPreview(previewChoices);
+    return DiscoverResult.choose(
+      choices,
+      warnings,
+      coverUpdates: preview.updates,
+      cancelCoverPreview: preview.cancel,
+      coverPreviewRunning: true,
+    );
+  }
+
+  /// Logo first, then an album cover, for each row that has no picture yet.
+  ///
+  /// Callers cancel this when the dialog closes so the next Discover is not
+  /// stuck behind a queued MusicBrainz call.
+  ({Stream<BandDiscoverChoice> updates, void Function() cancel})
+  _startMusicBrainzCoverPreview(List<BandDiscoverChoice> choices) {
+    final timing = _timing;
+    final queued = <BandDiscoverChoice>[];
+    var cancelled = false;
+    late final StreamController<BandDiscoverChoice> controller;
+
+    void emit(BandDiscoverChoice choice) {
+      if (cancelled || controller.isClosed) return;
+      if (!controller.hasListener) {
+        queued.add(choice);
+        return;
+      }
+      controller.add(choice);
+    }
+
+    controller = StreamController<BandDiscoverChoice>(
+      onListen: () {
+        for (final choice in queued) {
+          if (!controller.isClosed) controller.add(choice);
+        }
+        queued.clear();
+      },
+    );
+
+    void cancel() {
+      cancelled = true;
+      queued.clear();
+      if (!controller.isClosed) controller.close();
+    }
+
+    unawaited(() async {
+      try {
+        await _previewMusicBrainzCovers(
+          choices,
+          emit: emit,
+          isCancelled: () => cancelled,
+        );
+      } finally {
+        if (!controller.isClosed) controller.close();
+        if (timing != null) _endTiming(timing);
+      }
+    }());
+
+    return (updates: controller.stream, cancel: cancel);
+  }
+
+  Future<void> _previewMusicBrainzCovers(
+    List<BandDiscoverChoice> choices, {
+    required void Function(BandDiscoverChoice choice) emit,
+    required bool Function() isCancelled,
+  }) async {
+    for (final choice in choices) {
+      if (isCancelled()) return;
+      final mbid = musicBrainzArtistId(choice.musicBrainzUrl);
+      if (mbid == null || choice.logoUrl.trim().isNotEmpty) continue;
+      // TheAudioDB is a different host, so it overlaps the album browse.
+      final logo = TheAudioDb.logoUrl(mbid);
+      final releaseGroupIds = await _browsePreviewReleaseGroups(
+        choice.name,
+        mbid,
+        isCancelled,
+      );
+      if (isCancelled()) {
+        unawaited(logo);
+        return;
+      }
+      await _emitPreviewPicture(
+        choice,
+        logo: logo,
+        releaseGroupIds: releaseGroupIds,
+        emit: emit,
+        isCancelled: isCancelled,
+      );
+    }
+  }
+
+  /// Album browse first. A second browse runs only when that list is empty,
+  /// for an EP or single. A 503 is tried once more after Retry-After.
+  Future<List<String>> _browsePreviewReleaseGroups(
+    String name,
+    String mbid,
+    bool Function() isCancelled,
+  ) async {
+    final started = DateTime.now();
+    Map<String, dynamic> browse;
+    try {
+      browse = await _mbGet(
+        musicBrainzAlbumBrowsePath(mbid),
+        maxAttempts: 2,
+        abandon: isCancelled,
+      );
+    } catch (e) {
+      if (isCancelled()) return const [];
+      _time(
+        'MusicBrainz album browse "$name" skipped ($e)',
+        took: DateTime.now().difference(started),
+      );
+      return const [];
+    }
+    final albums = previewReleaseGroupIds(browse);
+    _time(
+      'MusicBrainz album browse "$name" '
+      '${albums.isEmpty ? "none" : albums.join(",")}',
+      took: DateTime.now().difference(started),
+    );
+    if (albums.isNotEmpty || isCancelled()) return albums;
+
+    final fallbackStarted = DateTime.now();
+    try {
+      final other = await _mbGet(
+        musicBrainzOtherReleaseBrowsePath(mbid),
+        maxAttempts: 2,
+        abandon: isCancelled,
+      );
+      final ids = previewReleaseGroupIds(other);
+      _time(
+        'MusicBrainz release browse "$name" '
+        '${ids.isEmpty ? "none" : ids.join(",")}',
+        took: DateTime.now().difference(fallbackStarted),
+      );
+      return ids;
+    } catch (e) {
+      if (isCancelled()) return const [];
+      _time(
+        'MusicBrainz release browse "$name" skipped ($e)',
+        took: DateTime.now().difference(fallbackStarted),
+      );
+      return const [];
+    }
+  }
+
+  Future<void> _emitPreviewPicture(
+    BandDiscoverChoice choice, {
+    required Future<String> logo,
+    required List<String> releaseGroupIds,
+    required void Function(BandDiscoverChoice choice) emit,
+    required bool Function() isCancelled,
+  }) async {
+    final started = DateTime.now();
+    final logoUrl = await logo;
+    if (isCancelled()) return;
+    if (logoUrl.isNotEmpty) {
+      _time(
+        'TheAudioDB logo "${choice.name}" found',
+        took: DateTime.now().difference(started),
+      );
+      emit(choice.copyWith(logoUrl: logoUrl));
+      return;
+    }
+    _time('TheAudioDB logo "${choice.name}" none');
+    for (final releaseGroupId in releaseGroupIds) {
+      if (isCancelled()) return;
+      try {
+        final payload = await _fetchCoverArtDocument(releaseGroupId);
+        if (isCancelled()) return;
+        final coverUrl = payload == null
+            ? ''
+            : coverArtFrontUrl(payload, preview: true);
+        if (coverUrl.isEmpty) {
+          _time('MusicBrainz cover "${choice.name}" miss $releaseGroupId');
+          continue;
+        }
+        _time(
+          'MusicBrainz cover "${choice.name}" found',
+          took: DateTime.now().difference(started),
+        );
+        emit(choice.copyWith(logoUrl: coverUrl));
+        return;
+      } catch (e) {
+        if (isCancelled()) return;
+        _time('MusicBrainz cover "${choice.name}" miss $releaseGroupId ($e)');
+      }
+    }
+    if (releaseGroupIds.isEmpty) {
+      _time('cover art skipped, no release');
+    }
+    _time(
+      'MusicBrainz cover "${choice.name}" none',
+      took: DateTime.now().difference(started),
+    );
   }
 
   Future<DiscoverResult> _discoverFromChoice(
@@ -287,8 +603,13 @@ class BandDiscoverService {
     List<String> warnings,
   ) async {
     var page = <String, String>{};
+    final started = DateTime.now();
     try {
       page = _parseMaBandPage(await _fetchHtml(hit.url), hit.url);
+      _time(
+        'Metal Archives page ${hit.name}',
+        took: DateTime.now().difference(started),
+      );
     } catch (e) {
       warnings.add(
         'Could not load the Metal Archives page for ${hit.name} ($e).',
@@ -399,7 +720,24 @@ class BandDiscoverService {
       'genre': '',
     };
 
-    final bandHtml = await _fetchHtml(bandUrl);
+    // Page, discography, and links are independent. The MA slot cap keeps
+    // WebView fetches serial and Mac HTTP at two.
+    final bandHtmlFuture = _fetchHtml(bandUrl);
+    final discoFuture = _fetchHtml(
+      'https://www.metal-archives.com/band/discography/id/$bandId/tab/main',
+    );
+    final linksFuture = _fetchHtml(
+      'https://www.metal-archives.com/link/ajax-list/type/band/id/$bandId',
+    );
+
+    late final String bandHtml;
+    try {
+      bandHtml = await bandHtmlFuture;
+    } catch (e) {
+      await _ignoreMaFetch(discoFuture);
+      await _ignoreMaFetch(linksFuture);
+      rethrow;
+    }
     final page = _parseMaBandPage(bandHtml, bandUrl);
     data.addAll({
       for (final e in page.entries)
@@ -414,9 +752,7 @@ class BandDiscoverService {
     }
 
     try {
-      final discoUrl =
-          'https://www.metal-archives.com/band/discography/id/$bandId/tab/main';
-      final latest = _parseLatestFullLength(await _fetchHtml(discoUrl));
+      final latest = _parseLatestFullLength(await discoFuture);
       if (latest.isNotEmpty) {
         data['latestAlbum'] = latest;
       } else {
@@ -427,9 +763,7 @@ class BandDiscoverService {
     }
 
     try {
-      final linksUrl =
-          'https://www.metal-archives.com/link/ajax-list/type/band/id/$bandId';
-      final official = _parseFirstOfficialLink(await _fetchHtml(linksUrl));
+      final official = _parseFirstOfficialLink(await linksFuture);
       if (official.isNotEmpty) {
         data['officalSite'] = _stripScheme(official);
       } else {
@@ -673,6 +1007,7 @@ class BandDiscoverService {
   Future<({Map<String, String> data, List<String> warnings})>
   _fromMusicBrainzArtist(String mbid, String fallbackName) async {
     final warnings = <String>[];
+    final logoFuture = TheAudioDb.logoUrl(mbid);
     final detail = await _mbGet(
       '/artist/$mbid?inc=url-rels+tags+genres+release-groups&fmt=json',
     );
@@ -705,7 +1040,10 @@ class BandDiscoverService {
       official = _urlForTypes(detail, const ['bandcamp']);
     }
 
-    final image = await _resolveMbImage(detail);
+    final audioDbLogo = await logoFuture;
+    final image = audioDbLogo.isNotEmpty
+        ? audioDbLogo
+        : await _resolveMbImage(detail, preview: false);
 
     var location = parseMusicBrainzLocation(detail);
     var state = location.state;
@@ -801,11 +1139,23 @@ class BandDiscoverService {
     return '';
   }
 
-  Future<Map<String, dynamic>> _mbGet(String path) async {
+  Future<Map<String, dynamic>> _mbGet(
+    String path, {
+    int maxAttempts = 3,
+    bool Function()? abandon,
+  }) async {
     final url = 'https://musicbrainz.org/ws/2$path';
+    final shortPath = path.length > 80 ? '${path.substring(0, 80)}…' : path;
     Object? lastError;
-    for (var attempt = 0; attempt < 3; attempt++) {
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      if (abandon?.call() == true) {
+        throw StateError('MusicBrainz preview cancelled');
+      }
       await _rateLimitMb();
+      if (abandon?.call() == true) {
+        throw StateError('MusicBrainz preview cancelled');
+      }
+      final started = DateTime.now();
       final resp = await http
           .get(
             Uri.parse(url),
@@ -815,6 +1165,10 @@ class BandDiscoverService {
             },
           )
           .timeout(const Duration(seconds: 30));
+      _time(
+        'MusicBrainz HTTP ${resp.statusCode} $shortPath',
+        took: DateTime.now().difference(started),
+      );
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         return jsonDecode(resp.body) as Map<String, dynamic>;
       }
@@ -823,21 +1177,23 @@ class BandDiscoverService {
         statusCode: resp.statusCode,
         retryAfter: resp.headers['retry-after'],
         attempt: attempt,
+        maxAttempts: maxAttempts,
       );
       if (retry == null) throw lastError;
-      await Future<void>.delayed(retry);
+      // The 503 counts toward the one-per-second average. Hold the next
+      // MusicBrainz call until Retry-After has passed.
+      _mbPacer.holdFor(retry);
     }
     throw lastError ?? StateError('MusicBrainz request failed');
   }
 
   Future<void> _rateLimitMb() async {
-    final last = _lastMbRequest;
-    if (last != null) {
-      final wait =
-          const Duration(milliseconds: 1100) - DateTime.now().difference(last);
-      if (!wait.isNegative) await Future<void>.delayed(wait);
+    final started = DateTime.now();
+    await _mbPacer.waitTurn();
+    final waited = DateTime.now().difference(started);
+    if (waited.inMilliseconds > 50) {
+      _time('MusicBrainz rate-limit wait', took: waited);
     }
-    _lastMbRequest = DateTime.now();
   }
 
   (String, List<String>) _latestStudioAlbum(Map<String, dynamic> detail) {
@@ -868,8 +1224,10 @@ class BandDiscoverService {
     return (title, const []);
   }
 
-  Future<String> _resolveMbImage(Map<String, dynamic> detail) async {
-    // Prefer Cover Art Archive for latest album (Bandcamp scrape is heavier).
+  Future<String> _resolveMbImage(
+    Map<String, dynamic> detail, {
+    required bool preview,
+  }) async {
     final groups = (detail['release-groups'] as List<dynamic>?) ?? const [];
     final albums =
         groups
@@ -882,39 +1240,60 @@ class BandDiscoverService {
             return db.compareTo(da);
           });
     if (albums.isEmpty) {
+      _time('cover art skipped, no album');
       return '';
     }
     final rgId = albums.first['id']?.toString() ?? '';
     if (rgId.isEmpty) return '';
     try {
-      await _rateLimitMb();
-      final resp = await http
-          .get(
-            Uri.parse('https://coverartarchive.org/release-group/$rgId'),
-            headers: {
-              'User-Agent': kSafariUserAgent,
-              'Accept': 'application/json',
-            },
-          )
-          .timeout(const Duration(seconds: 20));
-      if (resp.statusCode < 200 || resp.statusCode >= 300) return '';
-      final payload = jsonDecode(resp.body) as Map<String, dynamic>;
-      for (final image in (payload['images'] as List<dynamic>? ?? const [])) {
-        if (image is! Map) continue;
-        if (image['front'] == true) {
-          final url =
-              (image['image'] ??
-                      (image['thumbnails'] is Map
-                          ? image['thumbnails']['large']
-                          : ''))
-                  .toString();
-          if (url.isNotEmpty) {
-            return url;
-          }
-        }
-      }
+      final payload = await _fetchCoverArtDocument(rgId);
+      if (payload == null) return '';
+      return coverArtFrontUrl(payload, preview: preview);
     } catch (_) {}
     return '';
+  }
+
+  /// Cover Art Archive JSON. Windows uses the system HTTP stack because
+  /// Dart's client fails that site's certificate.
+  Future<Map?> _fetchCoverArtDocument(String releaseGroupId) async {
+    final url = 'https://coverartarchive.org/release-group/$releaseGroupId';
+    final started = DateTime.now();
+    _time('cover art request $releaseGroupId');
+    if (Platform.isWindows) {
+      final fetched = await WindowsSystemHttp.fetchText(
+        url,
+        userAgent: kSafariUserAgent,
+        accept: 'application/json',
+      );
+      _time(
+        'cover art HTTP ${fetched.status ?? "none"} $releaseGroupId',
+        took: DateTime.now().difference(started),
+      );
+      if (fetched.status == null ||
+          fetched.status! < 200 ||
+          fetched.status! >= 300 ||
+          fetched.body.isEmpty) {
+        return null;
+      }
+      final payload = jsonDecode(fetched.body);
+      return payload is Map ? payload : null;
+    }
+    final resp = await http
+        .get(
+          Uri.parse(url),
+          headers: {
+            'User-Agent': kSafariUserAgent,
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+    _time(
+      'cover art HTTP ${resp.statusCode} $releaseGroupId',
+      took: DateTime.now().difference(started),
+    );
+    if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+    final payload = jsonDecode(resp.body);
+    return payload is Map ? payload : null;
   }
 
   String _urlForTypes(Map<String, dynamic> detail, List<String> types) {
@@ -957,7 +1336,42 @@ class BandDiscoverService {
     return MaWebHtmlFetch.isAcceptableMaBody(body, expectJson: expectJson);
   }
 
+  Future<void> _ignoreMaFetch(Future<String> future) async {
+    try {
+      await future;
+    } catch (_) {}
+  }
+
   Future<String> _fetchMaBody(String url, {required bool expectJson}) async {
+    final queued = DateTime.now();
+    await _maFetchSlots.acquire();
+    final wait = DateTime.now().difference(queued);
+    if (wait.inMilliseconds > 50) {
+      _time('Metal Archives waiting for a free fetch', took: wait);
+    }
+    final started = DateTime.now();
+    try {
+      final body = await _fetchMaBodyUnlocked(url, expectJson: expectJson);
+      _time(
+        'Metal Archives fetch ${body.length} bytes $url',
+        took: DateTime.now().difference(started),
+      );
+      return body;
+    } catch (e) {
+      _time(
+        'Metal Archives fetch failed $url ($e)',
+        took: DateTime.now().difference(started),
+      );
+      rethrow;
+    } finally {
+      _maFetchSlots.release();
+    }
+  }
+
+  Future<String> _fetchMaBodyUnlocked(
+    String url, {
+    required bool expectJson,
+  }) async {
     Object? lastError;
 
     // Mac and iOS use URLSession with the allowlisted agent. Windows uses
@@ -1150,7 +1564,11 @@ class DiscoverResult {
     this.pickListUrl = '',
     this.pickListLabel = '',
     this.choices = const [],
-  });
+    Stream<BandDiscoverChoice>? coverUpdates,
+    void Function()? cancelCoverPreview,
+    this.coverPreviewRunning = false,
+  }) : coverUpdates = coverUpdates ?? const Stream<BandDiscoverChoice>.empty(),
+       cancelCoverPreview = cancelCoverPreview ?? _ignoreCoverPreview;
 
   factory DiscoverResult.ok({
     required Map<String, String> data,
@@ -1176,11 +1594,26 @@ class DiscoverResult {
     pickListLabel: pickListLabel,
   );
 
+  static void _ignoreCoverPreview() {}
+
   /// Several exact-name bands. The form stays empty until the user picks one.
+  ///
+  /// [coverUpdates] emits a row again when a logo arrives.
+  /// [cancelCoverPreview] stops those lookups.
   factory DiscoverResult.choose(
     List<BandDiscoverChoice> choices,
-    List<String> warnings,
-  ) => DiscoverResult._(ok: false, warnings: warnings, choices: choices);
+    List<String> warnings, {
+    Stream<BandDiscoverChoice>? coverUpdates,
+    void Function()? cancelCoverPreview,
+    bool coverPreviewRunning = false,
+  }) => DiscoverResult._(
+    ok: false,
+    warnings: warnings,
+    choices: choices,
+    coverUpdates: coverUpdates,
+    cancelCoverPreview: cancelCoverPreview,
+    coverPreviewRunning: coverPreviewRunning,
+  );
 
   final bool ok;
   final Map<String, String> data;
@@ -1194,6 +1627,15 @@ class DiscoverResult {
 
   /// Exact-name bands to show when [needsChoice] is true.
   final List<BandDiscoverChoice> choices;
+
+  /// Rows whose [BandDiscoverChoice.logoUrl] was just filled in.
+  final Stream<BandDiscoverChoice> coverUpdates;
+
+  /// Stops logo and cover lookups still running for [coverUpdates].
+  final void Function() cancelCoverPreview;
+
+  /// True while logo and cover lookups are still running.
+  final bool coverPreviewRunning;
 
   bool get needsChoice => choices.isNotEmpty;
 }
@@ -1224,6 +1666,19 @@ class BandDiscoverChoice {
 
   String get sourceLabel =>
       source == 'musicbrainz' ? 'MusicBrainz' : 'Metal Archives';
+
+  BandDiscoverChoice copyWith({String? logoUrl, String? musicBrainzUrl}) {
+    return BandDiscoverChoice(
+      name: name,
+      source: source,
+      logoUrl: logoUrl ?? this.logoUrl,
+      city: city,
+      country: country,
+      genre: genre,
+      metalArchivesUrl: metalArchivesUrl,
+      musicBrainzUrl: musicBrainzUrl ?? this.musicBrainzUrl,
+    );
+  }
 }
 
 class MaBandSearchHit {
@@ -1285,9 +1740,109 @@ List<String> musicBrainzSearchQueries(String name) {
   return queries;
 }
 
+/// Up to ten albums in one browse. The chooser picks among these.
+String musicBrainzAlbumBrowsePath(String artistId) {
+  return _musicBrainzReleaseGroupBrowsePath(artistId, type: 'album');
+}
+
+/// Used only when the album browse is empty. Includes EPs and singles.
+String musicBrainzOtherReleaseBrowsePath(String artistId) {
+  return _musicBrainzReleaseGroupBrowsePath(artistId);
+}
+
+String _musicBrainzReleaseGroupBrowsePath(String artistId, {String? type}) {
+  final query = Uri(
+    queryParameters: {
+      'artist': artistId.trim(),
+      if (type != null) 'type': type,
+      'limit': '10',
+      'fmt': 'json',
+    },
+  ).query;
+  return '/release-group?$query';
+}
+
+/// Newest studio albums first, then other albums, then EPs and singles.
+///
+/// At most [limit] ids, so a cover lookup stops after a few Cover Art
+/// Archive tries. Live and compilation albums wait behind studio albums.
+List<String> previewReleaseGroupIds(
+  Map<String, dynamic> payload, {
+  int limit = 3,
+}) {
+  final groups = payload['release-groups'];
+  if (groups is! List) return const [];
+  final studio = <Map>[];
+  final otherAlbums = <Map>[];
+  final rest = <Map>[];
+  for (final raw in groups) {
+    if (raw is! Map) continue;
+    final id = (raw['id'] ?? '').toString().trim();
+    if (id.isEmpty) continue;
+    final primary = (raw['primary-type'] ?? '').toString().toLowerCase();
+    if (primary == 'album') {
+      if (_releaseGroupIsLiveOrCompilation(raw)) {
+        otherAlbums.add(raw);
+      } else {
+        studio.add(raw);
+      }
+    } else {
+      rest.add(raw);
+    }
+  }
+  int newestFirst(Map a, Map b) {
+    final da = (a['first-release-date'] ?? '').toString();
+    final db = (b['first-release-date'] ?? '').toString();
+    return db.compareTo(da);
+  }
+
+  studio.sort(newestFirst);
+  otherAlbums.sort(newestFirst);
+  rest.sort(newestFirst);
+  final ids = <String>[];
+  for (final group in [...studio, ...otherAlbums, ...rest]) {
+    final id = (group['id'] ?? '').toString().trim();
+    if (id.isEmpty || ids.contains(id)) continue;
+    ids.add(id);
+    if (ids.length >= limit) break;
+  }
+  return ids;
+}
+
+bool _releaseGroupIsLiveOrCompilation(Map group) {
+  final secondary = group['secondary-types'];
+  if (secondary is! List) return false;
+  for (final type in secondary) {
+    final name = type.toString().toLowerCase();
+    if (name == 'live' || name == 'compilation') return true;
+  }
+  return false;
+}
+
+/// Replaces the MusicBrainz row with the same artist URL.
+///
+/// Returns [choices] unchanged when [updated] does not match a row.
+List<BandDiscoverChoice> applyDiscoverCoverUpdate(
+  List<BandDiscoverChoice> choices,
+  BandDiscoverChoice updated,
+) {
+  final url = updated.musicBrainzUrl.trim();
+  if (updated.source != 'musicbrainz' || url.isEmpty) return choices;
+  final index = choices.indexWhere(
+    (choice) => choice.source == 'musicbrainz' && choice.musicBrainzUrl == url,
+  );
+  if (index < 0) return choices;
+  return [
+    for (var i = 0; i < choices.length; i++)
+      if (i == index) updated else choices[i],
+  ];
+}
+
 /// How long to wait before repeating a MusicBrainz call, or null to stop.
 ///
-/// 503 and 429 are the rate-limit responses. [attempt] is zero-based.
+/// 503 is both the per-IP limit and a busy server. 429 is treated the same.
+/// [attempt] is zero-based. The caller applies this through the MusicBrainz
+/// pacer so the next call cannot start early.
 Duration? musicBrainzRetryDelay({
   required int statusCode,
   required String? retryAfter,
@@ -1513,19 +2068,32 @@ BandDiscoverChoice bandDiscoverChoiceFromMusicBrainz(
 }
 
 /// Metal Archives rows first. A MusicBrainz row is omitted when it is the
-/// same band as a Metal Archives row. Metal Archives wins the tie.
+/// same band as a Metal Archives row. That MusicBrainz id stays on the
+/// Metal Archives row so a missing page logo can still be looked up.
 List<BandDiscoverChoice> combineBandDiscoverChoices({
   required List<BandDiscoverChoice> metalArchives,
   required List<BandDiscoverChoice> musicBrainz,
 }) {
-  final mbOnly = <BandDiscoverChoice>[
-    for (final choice in musicBrainz)
-      if (!metalArchives.any(
-        (ma) => musicBrainzDuplicatesMetalArchives(choice, ma),
-      ))
-        choice,
-  ];
-  return [...metalArchives, ...mbOnly];
+  final unused = [...musicBrainz];
+  final maChoices = <BandDiscoverChoice>[];
+  for (final ma in metalArchives) {
+    final matchIndex = unused.indexWhere(
+      (mb) => musicBrainzDuplicatesMetalArchives(mb, ma),
+    );
+    if (matchIndex == -1) {
+      maChoices.add(ma);
+      continue;
+    }
+    final match = unused.removeAt(matchIndex);
+    unused.removeWhere((mb) => musicBrainzDuplicatesMetalArchives(mb, ma));
+    final mbUrl = match.musicBrainzUrl.trim();
+    if (ma.musicBrainzUrl.trim().isEmpty && mbUrl.isNotEmpty) {
+      maChoices.add(ma.copyWith(musicBrainzUrl: mbUrl));
+    } else {
+      maChoices.add(ma);
+    }
+  }
+  return [...maChoices, ...unused];
 }
 
 /// Fold band names for Discover matching: trim, lowercase, strip diacritics
@@ -1830,4 +2398,129 @@ String _decodeHtmlEntities(String value) {
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&nbsp;', ' ');
+}
+
+/// Front-cover URL from a Cover Art Archive release-group document.
+///
+/// MusicBrainz does not store a band logo. The picture is this front cover.
+/// [preview] prefers the 250px thumbnail so the chooser does not download
+/// the full scan. A stored band image uses the full front file.
+String coverArtFrontUrl(Map payload, {bool preview = false}) {
+  for (final image in (payload['images'] as List<dynamic>? ?? const [])) {
+    if (image is! Map) continue;
+    if (image['front'] != true) continue;
+    final thumbs = image['thumbnails'];
+    if (preview && thumbs is Map) {
+      final small = (thumbs['250'] ?? thumbs['small'] ?? thumbs['large'] ?? '')
+          .toString();
+      if (small.isNotEmpty) return small;
+    }
+    final full = (image['image'] ?? '').toString();
+    if (full.isNotEmpty) return full;
+    if (thumbs is Map) {
+      final large = (thumbs['large'] ?? thumbs['500'] ?? thumbs['250'] ?? '')
+          .toString();
+      if (large.isNotEmpty) return large;
+    }
+  }
+  return '';
+}
+
+/// Runs [work] for each item, at most [concurrency] at a time, in input order.
+///
+/// Pass the same [slots] to two calls that should share one cap.
+Future<List<R>> mapWithConcurrency<T, R>(
+  List<T> items,
+  Future<R> Function(T item) work, {
+  int concurrency = kDiscoverLookupConcurrency,
+  AsyncSlots? slots,
+}) async {
+  if (items.isEmpty) return <R>[];
+  final limit = concurrency < 1 ? 1 : concurrency;
+  final gate = slots ?? AsyncSlots(limit);
+  final results = List<R?>.filled(items.length, null);
+  var next = 0;
+
+  Future<void> worker() async {
+    while (true) {
+      final index = next;
+      if (index >= items.length) return;
+      next = index + 1;
+      await gate.acquire();
+      try {
+        results[index] = await work(items[index]);
+      } finally {
+        gate.release();
+      }
+    }
+  }
+
+  final workers = items.length < limit ? items.length : limit;
+  await Future.wait(List.generate(workers, (_) => worker()));
+  return [for (final item in results) item as R];
+}
+
+/// A fixed number of permits. Extra callers wait until one is released.
+class AsyncSlots {
+  AsyncSlots(this._free);
+
+  int _free;
+  final _waiters = <Completer<void>>[];
+
+  Future<void> acquire() {
+    if (_free > 0) {
+      _free--;
+      return Future<void>.value();
+    }
+    final waiter = Completer<void>();
+    _waiters.add(waiter);
+    return waiter.future;
+  }
+
+  void release() {
+    if (_waiters.isNotEmpty) {
+      _waiters.removeAt(0).complete();
+      return;
+    }
+    _free++;
+  }
+}
+
+/// Spaces the start of each turn by at least [minGap].
+///
+/// Concurrent callers queue. [holdFor] pushes the next turn later, which is
+/// how a MusicBrainz 503 waits out Retry-After before anything else is sent.
+class RequestPacer {
+  RequestPacer(this.minGap);
+
+  final Duration minGap;
+  DateTime? _nextAllowed;
+  Future<void> _chain = Future<void>.value();
+
+  Future<void> waitTurn() {
+    final gate = _chain.then((_) async {
+      final next = _nextAllowed;
+      final now = DateTime.now();
+      if (next != null && next.isAfter(now)) {
+        await Future<void>.delayed(next.difference(now));
+      }
+      _nextAllowed = DateTime.now().add(minGap);
+    });
+    _chain = gate.then<void>((_) {}, onError: (_, _) {});
+    return gate;
+  }
+
+  /// The next [waitTurn] starts no sooner than [delay] from now.
+  ///
+  /// A longer gap already reserved by [waitTurn] is left in place.
+  void holdFor(Duration delay) {
+    if (delay <= Duration.zero) return;
+    _chain = _chain.then((_) {
+      final until = DateTime.now().add(delay);
+      final reserved = _nextAllowed;
+      if (reserved == null || until.isAfter(reserved)) {
+        _nextAllowed = until;
+      }
+    });
+  }
 }
