@@ -1,4 +1,7 @@
 // Committed app version for iOS and macOS (shared across all build machines).
 // Source of truth: pubspec.yaml — update via tool/sync_native_version.sh when bumping.
+// FLUTTER_BUILD_NAME may end in a letter (1.0.41B). iOS App Store rejects that
+// in CFBundleShortVersionString, so the store name is the numeric stem.
 FLUTTER_BUILD_NAME=1.0.41B
-FLUTTER_BUILD_NUMBER=1
+FLUTTER_BUILD_NAME_STORE=1.0.41
+FLUTTER_BUILD_NUMBER=2

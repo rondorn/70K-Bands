@@ -43,7 +43,10 @@ read_pubspec_version() {
     exit 1
   fi
   # 1.0.39-A in pubspec is shown and shipped as 1.0.39A.
+  # App Store CFBundleShortVersionString cannot contain that letter, so iOS
+  # uses the numeric stem (1.0.39). macOS keeps the letter for update order.
   WANT_NAME=$(printf '%s' "$WANT_NAME" | sed -E 's/-([A-Za-z])$/\1/')
+  WANT_STORE=$(printf '%s' "$WANT_NAME" | sed -E 's/[A-Za-z]$//')
   case "$WANT_NAME" in
     *[A-Za-z])
       stem=$(printf '%s' "$WANT_NAME" | sed -E 's/[A-Za-z]$//')
@@ -70,10 +73,12 @@ read_pubspec_version() {
 read_app_version() {
   if [ ! -f "$APP_VERSION" ]; then
     HAVE_NAME=""
+    HAVE_STORE=""
     HAVE_NUMBER=""
     return
   fi
   HAVE_NAME=$(grep -E '^FLUTTER_BUILD_NAME=' "$APP_VERSION" | head -1 | cut -d= -f2)
+  HAVE_STORE=$(grep -E '^FLUTTER_BUILD_NAME_STORE=' "$APP_VERSION" | head -1 | cut -d= -f2)
   HAVE_NUMBER=$(grep -E '^FLUTTER_BUILD_NUMBER=' "$APP_VERSION" | head -1 | cut -d= -f2)
 }
 
@@ -83,7 +88,10 @@ write_app_version() {
   cat > "$APP_VERSION" <<EOF
 // Committed app version for iOS and macOS (shared across all build machines).
 // Source of truth: pubspec.yaml — update via tool/sync_native_version.sh when bumping.
+// FLUTTER_BUILD_NAME may end in a letter (1.0.41B). iOS App Store rejects that
+// in CFBundleShortVersionString, so the store name is the numeric stem.
 FLUTTER_BUILD_NAME=${WANT_NAME}
+FLUTTER_BUILD_NAME_STORE=${WANT_STORE}
 FLUTTER_BUILD_NUMBER=${WANT_NUMBER}
 EOF
 }
@@ -91,12 +99,12 @@ EOF
 verify_app_version() {
   read_pubspec_version
   read_app_version
-  if [ "$HAVE_NAME" != "$WANT_NAME" ] || [ "$HAVE_NUMBER" != "$WANT_NUMBER" ]; then
-    echo "error: $APP_VERSION is ${HAVE_NAME:-?} (${HAVE_NUMBER:-?}) but pubspec.yaml is ${WANT_NAME} (${WANT_NUMBER})" >&2
+  if [ "$HAVE_NAME" != "$WANT_NAME" ] || [ "$HAVE_STORE" != "$WANT_STORE" ] || [ "$HAVE_NUMBER" != "$WANT_NUMBER" ]; then
+    echo "error: $APP_VERSION is ${HAVE_NAME:-?} store ${HAVE_STORE:-?} (${HAVE_NUMBER:-?}) but pubspec.yaml is ${WANT_NAME} store ${WANT_STORE} (${WANT_NUMBER})" >&2
     echo "Run: cd promoter_admin && ./tool/sync_native_version.sh" >&2
     exit 1
   fi
-  echo "Version OK (all platforms): ${WANT_NAME} (${WANT_NUMBER})"
+  echo "Version OK (all platforms): ${WANT_NAME} store ${WANT_STORE} (${WANT_NUMBER})"
 }
 
 refresh_generated() {
@@ -117,11 +125,11 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
 fi
 
 read_app_version
-if [ ! -f "$APP_VERSION" ] || [ "$HAVE_NAME" != "$WANT_NAME" ] || [ "$HAVE_NUMBER" != "$WANT_NUMBER" ]; then
-  echo "Updating $APP_VERSION → ${WANT_NAME} (${WANT_NUMBER}) from pubspec.yaml…"
+if [ ! -f "$APP_VERSION" ] || [ "$HAVE_NAME" != "$WANT_NAME" ] || [ "$HAVE_STORE" != "$WANT_STORE" ] || [ "$HAVE_NUMBER" != "$WANT_NUMBER" ]; then
+  echo "Updating $APP_VERSION → ${WANT_NAME} store ${WANT_STORE} (${WANT_NUMBER}) from pubspec.yaml…"
   write_app_version
 else
-  echo "Version OK (all platforms): ${WANT_NAME} (${WANT_NUMBER})"
+  echo "Version OK (all platforms): ${WANT_NAME} store ${WANT_STORE} (${WANT_NUMBER})"
 fi
 
 if [ "$FULL" -eq 1 ]; then
