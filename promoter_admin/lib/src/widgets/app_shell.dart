@@ -70,6 +70,12 @@ class AppShell extends StatelessWidget {
     final chromeSpacing = phone ? 6.0 : (compact ? 8.0 : 12.0);
     final bodySpacing = phone ? 6.0 : (compact ? 8.0 : 14.0);
 
+    final media = MediaQuery.of(context);
+    final ignoreStatusInset = ignoreStatusIconSafeInset(
+      unfoldedDuo: isUnfoldedDuo(context),
+      isLandscape: media.size.width > media.size.height,
+    );
+
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -80,7 +86,18 @@ class AppShell extends StatelessWidget {
       ),
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: SafeArea(
+        body: MediaQuery(
+          data: media.copyWith(
+            padding: edgeInsetsIgnoringStatusIcon(
+              media.padding,
+              ignore: ignoreStatusInset,
+            ),
+            viewPadding: edgeInsetsIgnoringStatusIcon(
+              media.viewPadding,
+              ignore: ignoreStatusInset,
+            ),
+          ),
+          child: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1320),
@@ -153,6 +170,7 @@ class AppShell extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

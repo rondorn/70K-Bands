@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -18,6 +19,105 @@ const kIosPhoneShortestSide = kCompactLayoutShortestSide;
 bool isCompactLayout(BuildContext context) {
   return MediaQuery.sizeOf(context).shortestSide <
       kCompactLayoutShortestSide;
+}
+
+/// Open hinge or fold in the current window. Closed cover and devices with
+/// no hinge (iPhone, iPad, desktop) do not report an open posture.
+bool displayHasOpenHinge(Iterable<DisplayFeature> features) {
+  for (final feature in features) {
+    final isFoldable = feature.type == DisplayFeatureType.hinge ||
+        feature.type == DisplayFeatureType.fold;
+    if (!isFoldable) continue;
+    if (feature.state == DisplayFeatureState.postureFlat ||
+        feature.state == DisplayFeatureState.postureHalfOpened) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Unfolded foldable inner display (iPhone Duo), not a normal phone or iPad.
+///
+/// Prefers an open hinge. When the embedding does not report hinge posture,
+/// iOS uses the size band already reserved for the open Duo: at or above the
+/// closed-cover threshold and still under the iPad-mini threshold. Desktop
+/// windows and Android stay out of that band so a resized window or a small
+/// tablet is unchanged.
+bool isUnfoldedDuoDisplay({
+  required double shortestSide,
+  required bool isDesktopPlatform,
+  required bool isIos,
+  required bool hingeOpen,
+}) {
+  if (hingeOpen) return true;
+  if (isDesktopPlatform || !isIos) return false;
+  return shortestSide >= kPhoneShortestSide &&
+      shortestSide < kCompactLayoutShortestSide;
+}
+
+/// Phone lists that show a title and actions only.
+///
+/// False for desktop, iPad, and an unfolded Duo, which use the full-field
+/// tables. A folded Duo stays truncated.
+bool isTruncatedListLayoutFor({
+  required double shortestSide,
+  required bool isDesktopPlatform,
+  required bool isIos,
+  required bool hingeOpen,
+}) {
+  if (isUnfoldedDuoDisplay(
+    shortestSide: shortestSide,
+    isDesktopPlatform: isDesktopPlatform,
+    isIos: isIos,
+    hingeOpen: hingeOpen,
+  )) {
+    return false;
+  }
+  return shortestSide < kCompactLayoutShortestSide;
+}
+
+bool isUnfoldedDuo(BuildContext context) {
+  return isUnfoldedDuoDisplay(
+    shortestSide: MediaQuery.sizeOf(context).shortestSide,
+    isDesktopPlatform: _isDesktopPlatform,
+    isIos: !kIsWeb && Platform.isIOS,
+    hingeOpen: displayHasOpenHinge(MediaQuery.displayFeaturesOf(context)),
+  );
+}
+
+bool isTruncatedListLayout(BuildContext context) {
+  return isTruncatedListLayoutFor(
+    shortestSide: MediaQuery.sizeOf(context).shortestSide,
+    isDesktopPlatform: _isDesktopPlatform,
+    isIos: !kIsWeb && Platform.isIOS,
+    hingeOpen: displayHasOpenHinge(MediaQuery.displayFeaturesOf(context)),
+  );
+}
+
+/// Unfolded Duo portrait draws through the horizontal gutter reserved for the
+/// status icons (Wi-Fi). Landscape and every other device keep that inset.
+bool ignoreStatusIconSafeInset({
+  required bool unfoldedDuo,
+  required bool isLandscape,
+}) {
+  return unfoldedDuo && !isLandscape;
+}
+
+/// Open Duo with the short edge across the top. Landscape is wider than tall.
+bool isUnfoldedDuoPortrait(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return ignoreStatusIconSafeInset(
+    unfoldedDuo: isUnfoldedDuo(context),
+    isLandscape: size.width > size.height,
+  );
+}
+
+EdgeInsets edgeInsetsIgnoringStatusIcon(
+  EdgeInsets insets, {
+  required bool ignore,
+}) {
+  if (!ignore) return insets;
+  return insets.copyWith(left: 0, right: 0);
 }
 
 bool get _isDesktopPlatform {

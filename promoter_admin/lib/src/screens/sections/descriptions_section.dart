@@ -851,7 +851,7 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
                               : 'No artists in the Testing lineup yet.',
                           style: const TextStyle(color: AppColors.muted),
                         )
-                      : isCompactLayout(context)
+                      : isTruncatedListLayout(context)
                       ? _buildCompactDescriptionsList(visible)
                       : LayoutBuilder(
                           builder: (context, constraints) {

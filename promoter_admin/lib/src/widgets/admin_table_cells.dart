@@ -15,12 +15,19 @@ const adminTableCacheDateColumn = FixedColumnWidth(adminTableCacheDateWidth);
 const adminTableFlexColumn = FlexColumnWidth(1);
 const adminTableWideFlexColumn = FlexColumnWidth(2);
 
+/// Artist Day values are about five characters (`Day 1`). Used on the open
+/// Duo in portrait so Country can take the leftover width.
+const adminTableShortDayWidth = 64.0;
+const adminTableShortDayColumn = FixedColumnWidth(adminTableShortDayWidth);
+
 /// Constrains width so long values wrap instead of pushing action buttons off screen.
 /// Omit [maxWidth] so the cell uses the full column width (for flex columns).
 Widget adminTableText(
   String text, {
   double? maxWidth,
   TextStyle? style,
+  int? maxLines,
+  TextOverflow? overflow,
 }) {
   if (text.isEmpty) {
     return Text('—', style: style ?? const TextStyle(color: Colors.grey));
@@ -29,6 +36,8 @@ Widget adminTableText(
     text,
     style: style,
     softWrap: true,
+    maxLines: maxLines,
+    overflow: overflow,
   );
   if (maxWidth == null) {
     return textWidget;
@@ -57,6 +66,22 @@ Widget adminTableActionsHeading({
   String label = 'Actions',
 }) {
   return Center(child: Text(label));
+}
+
+/// Heading that yields when the column is narrower than the label.
+///
+/// [DataColumn.label] sits in a [Row] with soft wrap off, so a label wider
+/// than the column paints the debug overflow stripe. [Flexible] keeps that
+/// row inside the cell and ellipsizes the word.
+Widget adminTableEllipsisHeading(String label) {
+  return Flexible(
+    child: Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      softWrap: false,
+    ),
+  );
 }
 
 Widget adminTableActionsCell(

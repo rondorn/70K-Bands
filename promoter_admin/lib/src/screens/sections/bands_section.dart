@@ -1015,10 +1015,11 @@ class _BandsSectionState extends State<BandsSection> {
                           'No artists match that filter.',
                           style: TextStyle(color: AppColors.muted),
                         )
-                      : isCompactLayout(context)
+                      : isTruncatedListLayout(context)
                       ? _buildCompactBandsList(order)
                       : LayoutBuilder(
                           builder: (context, constraints) {
+                            final narrowDay = isUnfoldedDuoPortrait(context);
                             return SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: ConstrainedBox(
@@ -1054,20 +1055,32 @@ class _BandsSectionState extends State<BandsSection> {
                                         label: Text('Band'),
                                       ),
                                       DataColumn(
-                                        columnWidth: adminTableFlexColumn,
-                                        label: Text('Country'),
+                                        columnWidth: narrowDay
+                                            ? adminTableWideFlexColumn
+                                            : adminTableFlexColumn,
+                                        label: narrowDay
+                                            ? adminTableEllipsisHeading(
+                                                'Country',
+                                              )
+                                            : const Text('Country'),
                                       ),
                                       DataColumn(
                                         columnWidth: adminTableWideFlexColumn,
                                         label: Text('Genre'),
                                       ),
                                       DataColumn(
-                                        columnWidth: adminTableFlexColumn,
+                                        columnWidth: narrowDay
+                                            ? adminTableShortDayColumn
+                                            : adminTableFlexColumn,
                                         label: Text('Day'),
                                       ),
                                       DataColumn(
                                         columnWidth: adminTableWideFlexColumn,
-                                        label: Text('Noteworthy'),
+                                        label: narrowDay
+                                            ? adminTableEllipsisHeading(
+                                                'Noteworthy',
+                                              )
+                                            : const Text('Noteworthy'),
                                       ),
                                       DataColumn(
                                         columnWidth: adminTableActionsColumn,
@@ -1082,7 +1095,13 @@ class _BandsSectionState extends State<BandsSection> {
                                               adminTableText(_bands[i].name),
                                             ),
                                             DataCell(
-                                              adminTableText(_bands[i].country),
+                                              adminTableText(
+                                                _bands[i].country,
+                                                maxLines: narrowDay ? 2 : null,
+                                                overflow: narrowDay
+                                                    ? TextOverflow.ellipsis
+                                                    : null,
+                                              ),
                                             ),
                                             DataCell(
                                               adminTableText(_bands[i].genre),
@@ -1093,6 +1112,10 @@ class _BandsSectionState extends State<BandsSection> {
                                                   _bands[i].day,
                                                   preferredOrder: _approvedDays,
                                                 ),
+                                                maxLines: narrowDay ? 1 : null,
+                                                overflow: narrowDay
+                                                    ? TextOverflow.ellipsis
+                                                    : null,
                                               ),
                                             ),
                                             DataCell(

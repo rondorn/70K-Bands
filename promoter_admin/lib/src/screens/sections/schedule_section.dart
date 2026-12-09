@@ -1348,7 +1348,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                           'No events match that filter.',
                           style: TextStyle(color: AppColors.muted),
                         )
-                      : isCompactLayout(context)
+                      : isTruncatedListLayout(context)
                       ? _buildCompactScheduleList(order)
                       : LayoutBuilder(
                           builder: (context, constraints) {
@@ -1647,7 +1647,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                           'No artists or schedule events to summarize yet.',
                           style: TextStyle(color: AppColors.muted),
                         )
-                      : isCompactLayout(context)
+                      : isTruncatedListLayout(context)
                       ? _buildCompactStatsList(bands, typeCols, stats)
                       : LayoutBuilder(
                           builder: (context, constraints) {
