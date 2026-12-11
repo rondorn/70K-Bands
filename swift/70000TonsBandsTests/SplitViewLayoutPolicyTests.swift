@@ -349,6 +349,81 @@ class SplitViewLayoutPolicyTests: XCTestCase {
         )
     }
 
+    func testClosedDuoPriorityIconStaysNearTheCoverChrome() {
+        XCTAssertLessThanOrEqual(
+            SplitViewLayoutPolicy.closedDuoBandListPriorityIconExtraTrailing,
+            12,
+            "A large extra inset parks the priority icon on the band name"
+        )
+        XCTAssertGreaterThanOrEqual(
+            SplitViewLayoutPolicy.closedDuoBandListPriorityIconExtraTrailing,
+            0
+        )
+    }
+
+    func testClosedDuoBandNameShrinksToTheSpaceBeforeThePriorityIcon() {
+        let fit = SplitViewLayoutPolicy.closedDuoUnscheduledBandNameColumn(
+            hingeAvailable: true,
+            isHingeClosed: true,
+            labelLeading: 4,
+            iconLeading: 330
+        )
+        XCTAssertEqual(
+            fit?.width,
+            330 - SplitViewLayoutPolicy.closedDuoBandNameToPriorityIconGap - 4
+        )
+        XCTAssertEqual(
+            fit?.minimumScaleFactor ?? 0,
+            SplitViewLayoutPolicy.unscheduledBandNameMinimumScaleFactor,
+            accuracy: 0.001
+        )
+    }
+
+    func testClosedDuoBandNameDoesNotGrowPastTheStoryboardColumn() {
+        // Icon well to the right of the storyboard name column: do not widen the
+        // label. iPhone is already tight, and a wider name would change that look
+        // if this ever ran off the cover.
+        let fit = SplitViewLayoutPolicy.closedDuoUnscheduledBandNameColumn(
+            hingeAvailable: true,
+            isHingeClosed: true,
+            labelLeading: 4,
+            iconLeading: 420
+        )
+        XCTAssertEqual(fit?.width, SplitViewLayoutPolicy.unscheduledBandNameNibWidth)
+    }
+
+    func testClosedDuoBandNameFitSkippedUntilTheIconIsLaidOut() {
+        XCTAssertNil(
+            SplitViewLayoutPolicy.closedDuoUnscheduledBandNameColumn(
+                hingeAvailable: true,
+                isHingeClosed: true,
+                labelLeading: 4,
+                iconLeading: 0
+            )
+        )
+    }
+
+    func testBandNameColumnUnchangedOffClosedDuo() {
+        XCTAssertNil(
+            SplitViewLayoutPolicy.closedDuoUnscheduledBandNameColumn(
+                hingeAvailable: false,
+                isHingeClosed: false,
+                labelLeading: 4,
+                iconLeading: 300
+            ),
+            "iPhone and iPad must keep the storyboard name column"
+        )
+        XCTAssertNil(
+            SplitViewLayoutPolicy.closedDuoUnscheduledBandNameColumn(
+                hingeAvailable: true,
+                isHingeClosed: false,
+                labelLeading: 4,
+                iconLeading: 300
+            ),
+            "Open Duo must keep the storyboard name column"
+        )
+    }
+
     func testClosedDuoOnlyInsetsBandListPriorityIcon() {
         XCTAssertEqual(
             SplitViewLayoutPolicy.closedDuoBandListPriorityIconExtraTrailingInset(

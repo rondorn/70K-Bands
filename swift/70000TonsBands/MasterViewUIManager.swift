@@ -9,6 +9,81 @@
 import Foundation
 import UIKit
 
+/// Constraints that hold the unscheduled band name in its column on a closed Duo.
+private final class ClosedDuoBandNameColumnBox: NSObject {
+    let leading: NSLayoutConstraint
+    let fillToIcon: NSLayoutConstraint
+    let preferColumnWidth: NSLayoutConstraint
+    let maxWidth: NSLayoutConstraint
+    let top: NSLayoutConstraint
+    let height: NSLayoutConstraint
+
+    init(
+        leading: NSLayoutConstraint,
+        fillToIcon: NSLayoutConstraint,
+        preferColumnWidth: NSLayoutConstraint,
+        maxWidth: NSLayoutConstraint,
+        top: NSLayoutConstraint,
+        height: NSLayoutConstraint
+    ) {
+        self.leading = leading
+        self.fillToIcon = fillToIcon
+        self.preferColumnWidth = preferColumnWidth
+        self.maxWidth = maxWidth
+        self.top = top
+        self.height = height
+    }
+
+    /// Horizontal column only. The vertical pin is shared with icon alignment and
+    /// stays in place so unfolding does not drop the name.
+    var horizontal: [NSLayoutConstraint] {
+        [leading, fillToIcon, preferColumnWidth, maxWidth]
+    }
+}
+
+private enum ClosedDuoBandNameFitFlag {
+    static var column: UInt8 = 0
+}
+
+/// Holds the unscheduled band name at its storyboard vertical frame so the
+/// priority icon can center on it without dragging the text.
+private final class BandNameVerticalPin: NSObject {
+    let top: NSLayoutConstraint
+    let height: NSLayoutConstraint
+    init(top: NSLayoutConstraint, height: NSLayoutConstraint) {
+        self.top = top
+        self.height = height
+    }
+}
+
+private enum BandNameVerticalPinFlag {
+    static var pin: UInt8 = 0
+}
+
+/// Band-list-only vertical link from the no-schedule priority icon to the name.
+/// Schedule rows put the storyboard constraints back, so the calendar list is unchanged.
+private final class BandListIconAlignment: NSObject {
+    let centerOnName: NSLayoutConstraint
+    let height: NSLayoutConstraint
+    let storyboardCenterY: NSLayoutConstraint?
+    let storyboardTop: NSLayoutConstraint?
+    init(
+        centerOnName: NSLayoutConstraint,
+        height: NSLayoutConstraint,
+        storyboardCenterY: NSLayoutConstraint?,
+        storyboardTop: NSLayoutConstraint?
+    ) {
+        self.centerOnName = centerOnName
+        self.height = height
+        self.storyboardCenterY = storyboardCenterY
+        self.storyboardTop = storyboardTop
+    }
+}
+
+private enum BandListIconAlignmentFlag {
+    static var box: UInt8 = 0
+}
+
 /// UI Manager for MasterViewController
 /// Handles cell configuration, table view helpers, and UI updates
 class MasterViewUIManager {
@@ -96,14 +171,17 @@ class MasterViewUIManager {
         }
         insetDayColumn(of: cell, trailing: dayTrailing)
         insetClosedDuoBandListPriorityIcon(of: cell)
+        fitClosedDuoUnscheduledBandName(of: cell)
+        alignBandListPriorityIconWithName(of: cell)
     }
 
     /// Storyboard: contentView.trailingMargin = rankImage.trailing - 6 (id Pzs-Qh-pAZ).
     private static let bandListPriorityIconStoryboardTrailingConstant: CGFloat = -6
 
-    /// Closed Duo band list only: slide the no-schedule priority icon (tag 7) in
-    /// so the cover chrome does not clip it. Schedule rows, calendar, and other
-    /// devices keep the storyboard constant.
+    /// Closed Duo band list only: nudge the no-schedule priority icon (tag 7)
+    /// off the cover chrome. The safe area already clears that column, so the
+    /// nudge stays small — a large one lands the icon on the band name.
+    /// Schedule rows, calendar, and other devices keep the storyboard constant.
     private func insetClosedDuoBandListPriorityIcon(of cell: UITableViewCell) {
         guard let icon = cell.viewWithTag(7) else { return }
         let extra = SplitViewLayoutPolicy.closedDuoBandListPriorityIconExtraTrailingInset(
@@ -129,6 +207,190 @@ class MasterViewUIManager {
                 }
             }
         }
+    }
+
+    /// Closed Duo only: keep the unscheduled name (tag 12) in the width before the
+    /// priority icon and scale the 25pt face down (to the storyboard 9pt floor)
+    /// so a long name does not draw through the icon. The label has no storyboard
+    /// width constraint, so a frame write does not survive the next layout pass.
+    /// iPhone and open Duo never get these constraints — that column is already tight.
+    private func fitClosedDuoUnscheduledBandName(of cell: UITableViewCell) {
+        guard let label = cell.viewWithTag(12) as? UILabel else { return }
+        let closed = DeviceSizeManager.shared.hingeAvailable && DeviceSizeManager.shared.isHingeClosed
+        guard closed, let icon = cell.viewWithTag(7) else {
+            restoreUnscheduledBandNameColumnIfNeeded(label)
+            return
+        }
+        if objc_getAssociatedObject(label, &ClosedDuoBandNameFitFlag.column) == nil {
+            installClosedDuoBandNameColumn(on: label, icon: icon, in: cell.contentView)
+        }
+        label.numberOfLines = 1
+        label.lineBreakMode = .byTruncatingTail
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = SplitViewLayoutPolicy.unscheduledBandNameMinimumScaleFactor
+        label.baselineAdjustment = .alignCenters
+        label.allowsDefaultTighteningForTruncation = true
+    }
+
+    private func installClosedDuoBandNameColumn(
+        on label: UILabel,
+        icon: UIView,
+        in contentView: UIView
+    ) {
+        let leadingConstant = (label.frame.minX > 0.5 && label.frame.minX < 24)
+            ? label.frame.minX
+            : SplitViewLayoutPolicy.unscheduledBandNameNibLeading
+        let pin = ensureBandNameVerticalPin(label, in: contentView)
+        let gap = SplitViewLayoutPolicy.closedDuoBandNameToPriorityIconGap
+
+        let leading = label.leadingAnchor.constraint(
+            equalTo: contentView.leadingAnchor,
+            constant: leadingConstant
+        )
+        // Sit against the priority icon. Priority 999 loses only to the
+        // storyboard width cap, so the name never grows past an iPhone column
+        // and never draws through the icon.
+        let fillToIcon = label.trailingAnchor.constraint(
+            equalTo: icon.leadingAnchor,
+            constant: -gap
+        )
+        fillToIcon.priority = UILayoutPriority(999)
+        let preferColumnWidth = label.widthAnchor.constraint(
+            equalToConstant: SplitViewLayoutPolicy.unscheduledBandNameNibWidth
+        )
+        preferColumnWidth.priority = UILayoutPriority(750)
+        let maxWidth = label.widthAnchor.constraint(
+            lessThanOrEqualToConstant: SplitViewLayoutPolicy.unscheduledBandNameNibWidth
+        )
+
+        let box = ClosedDuoBandNameColumnBox(
+            leading: leading,
+            fillToIcon: fillToIcon,
+            preferColumnWidth: preferColumnWidth,
+            maxWidth: maxWidth,
+            top: pin.top,
+            height: pin.height
+        )
+        NSLayoutConstraint.activate(box.horizontal)
+        // The column constraints decide the width. A long name must not push
+        // the icon or paint through it; the font scales inside that width.
+        label.setContentCompressionResistancePriority(UILayoutPriority(200), for: .horizontal)
+        label.setContentHuggingPriority(UILayoutPriority(200), for: .horizontal)
+        objc_setAssociatedObject(label, &ClosedDuoBandNameFitFlag.column, box, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    /// Undo a closed-Duo column after the cover opens. Labels that never received
+    /// the column are not touched, so a normal iPhone keeps its storyboard frame.
+    private func restoreUnscheduledBandNameColumnIfNeeded(_ label: UILabel) {
+        guard let box = objc_getAssociatedObject(label, &ClosedDuoBandNameFitFlag.column) as? ClosedDuoBandNameColumnBox else {
+            return
+        }
+        NSLayoutConstraint.deactivate(box.horizontal)
+        objc_setAssociatedObject(label, &ClosedDuoBandNameFitFlag.column, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        var frame = label.frame
+        frame.origin.x = SplitViewLayoutPolicy.unscheduledBandNameNibLeading
+        frame.origin.y = box.top.constant
+        frame.size.width = SplitViewLayoutPolicy.unscheduledBandNameNibWidth
+        frame.size.height = box.height.constant
+        label.frame = frame
+        label.adjustsFontSizeToFitWidth = false
+        label.minimumScaleFactor = 0
+        label.baselineAdjustment = .alignBaselines
+        label.allowsDefaultTighteningForTruncation = false
+    }
+
+    /// Pins the unscheduled name to the vertical frame it already has.
+    /// Created once and shared by the closed-Duo column and the icon alignment.
+    private func ensureBandNameVerticalPin(_ label: UILabel, in contentView: UIView) -> BandNameVerticalPin {
+        if let existing = objc_getAssociatedObject(label, &BandNameVerticalPinFlag.pin) as? BandNameVerticalPin {
+            return existing
+        }
+        let top = label.topAnchor.constraint(equalTo: contentView.topAnchor, constant: label.frame.minY)
+        let height = label.heightAnchor.constraint(
+            equalToConstant: label.frame.height > 1 ? label.frame.height : 33
+        )
+        NSLayoutConstraint.activate([top, height])
+        let pin = BandNameVerticalPin(top: top, height: height)
+        objc_setAssociatedObject(label, &BandNameVerticalPinFlag.pin, pin, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return pin
+    }
+
+    /// Band list only: the no-schedule priority icon (tag 7) is centered on the
+    /// full row, so it hangs below the name. Center it on the name instead.
+    /// Schedule rows turn that link off and put the storyboard top and centerY
+    /// back. The calendar list icon is tag 5 and is never moved.
+    private func alignBandListPriorityIconWithName(of cell: UITableViewCell) {
+        guard let icon = cell.viewWithTag(7),
+              let name = cell.viewWithTag(12) as? UILabel else { return }
+        let bandListRow = !name.isHidden
+        if let box = objc_getAssociatedObject(icon, &BandListIconAlignmentFlag.box) as? BandListIconAlignment {
+            applyBandListIconAlignment(box, bandListRow: bandListRow, name: name, in: cell.contentView)
+            return
+        }
+        guard bandListRow else { return }
+        _ = ensureBandNameVerticalPin(name, in: cell.contentView)
+        let storyboard = storyboardPriorityIconVerticalConstraints(icon, in: cell.contentView)
+        let centerOnName = icon.centerYAnchor.constraint(equalTo: name.centerYAnchor)
+        // Storyboard width is 30. The old top+centerY pair stretched the view
+        // taller than the artwork; a matching height keeps the glyph square
+        // and its middle on the text.
+        let height = icon.heightAnchor.constraint(equalToConstant: 30)
+        let box = BandListIconAlignment(
+            centerOnName: centerOnName,
+            height: height,
+            storyboardCenterY: storyboard.centerY,
+            storyboardTop: storyboard.top
+        )
+        objc_setAssociatedObject(icon, &BandListIconAlignmentFlag.box, box, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        applyBandListIconAlignment(box, bandListRow: true, name: name, in: cell.contentView)
+    }
+
+    private func applyBandListIconAlignment(
+        _ box: BandListIconAlignment,
+        bandListRow: Bool,
+        name: UILabel,
+        in contentView: UIView
+    ) {
+        if bandListRow {
+            _ = ensureBandNameVerticalPin(name, in: contentView)
+            box.storyboardCenterY?.isActive = false
+            box.storyboardTop?.isActive = false
+            box.height.isActive = true
+            box.centerOnName.isActive = true
+        } else {
+            box.centerOnName.isActive = false
+            box.height.isActive = false
+            box.storyboardCenterY?.constant = 0
+            box.storyboardCenterY?.isActive = true
+            box.storyboardTop?.isActive = true
+        }
+    }
+
+    /// Storyboard centerY is to the full-cell label (tag 1), not the band name.
+    private func storyboardPriorityIconVerticalConstraints(
+        _ icon: UIView,
+        in contentView: UIView
+    ) -> (centerY: NSLayoutConstraint?, top: NSLayoutConstraint?) {
+        var centerY: NSLayoutConstraint?
+        var top: NSLayoutConstraint?
+        for constraint in contentView.constraints {
+            let iconIsFirst = constraint.firstItem === icon
+            let iconIsSecond = constraint.secondItem === icon
+            guard iconIsFirst || iconIsSecond else { continue }
+            if constraint.firstAttribute == .centerY && constraint.secondAttribute == .centerY {
+                let other = (iconIsFirst ? constraint.secondItem : constraint.firstItem) as? UIView
+                if other?.tag != 12 {
+                    centerY = constraint
+                }
+            } else if iconIsFirst && constraint.firstAttribute == .top {
+                top = constraint
+            } else if iconIsSecond && constraint.secondAttribute == .top {
+                top = constraint
+            }
+        }
+        return (centerY, top)
     }
 
     private func insetDayColumn(of cell: UITableViewCell, trailing: CGFloat) {
@@ -431,6 +693,10 @@ class MasterViewUIManager {
     ) {
         // Day tracking is done from the topmost visible row (see updateCurrentViewingDayFromVisibleCells).
         // Do not update here — willDisplay fires for every cell entering the viewport (often the bottom).
+        // The cell has its final width here, so the closed-Duo name column can be
+        // measured against the priority icon after layout.
+        fitClosedDuoUnscheduledBandName(of: cell)
+        alignBandListPriorityIconWithName(of: cell)
     }
     
     // MARK: - UI Updates

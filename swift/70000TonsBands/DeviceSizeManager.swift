@@ -96,14 +96,49 @@ enum SplitViewLayoutPolicy {
     }
 
     /// Extra trailing space for the no-schedule priority icon (tag 7) on closed Duo.
-    /// The cover chrome sits on that icon; other layouts already clear it.
-    static let closedDuoBandListPriorityIconExtraTrailing: CGFloat = 36
+    /// The safe area already keeps the row out of the cover's clock / wifi column.
+    /// A large inset parked that icon on the band name. A few points keep it off
+    /// the chrome; the name column gets the rest. iPhone and open Duo stay at 0.
+    static let closedDuoBandListPriorityIconExtraTrailing: CGFloat = 8
 
     static func closedDuoBandListPriorityIconExtraTrailingInset(
         hingeAvailable: Bool,
         isHingeClosed: Bool
     ) -> CGFloat {
         (hingeAvailable && isHingeClosed) ? closedDuoBandListPriorityIconExtraTrailing : 0
+    }
+
+    /// Storyboard unscheduled band name (tag 12): x = 4, width = 345, bold 25pt, floor 9pt.
+    static let unscheduledBandNameNibLeading: CGFloat = 4
+    static let unscheduledBandNameNibWidth: CGFloat = 345
+    static let unscheduledBandNameMinimumScaleFactor: CGFloat = 9.0 / 25.0
+    /// Space left between the last glyph and the priority icon after the name scales.
+    static let closedDuoBandNameToPriorityIconGap: CGFloat = 6
+
+    struct UnscheduledBandNameColumnFit: Equatable {
+        var width: CGFloat
+        var minimumScaleFactor: CGFloat
+    }
+
+    /// Closed Duo only: width of the unscheduled name column, and how far its 25pt
+    /// font may scale so the name stays inside that column.
+    /// Never wider than the storyboard column — iPhone is already tight, and open
+    /// Duo must not stretch the name. Returns nil off a closed Duo, and when the
+    /// icon has not been laid out, so callers leave the label untouched.
+    static func closedDuoUnscheduledBandNameColumn(
+        hingeAvailable: Bool,
+        isHingeClosed: Bool,
+        labelLeading: CGFloat,
+        iconLeading: CGFloat
+    ) -> UnscheduledBandNameColumnFit? {
+        guard hingeAvailable, isHingeClosed else { return nil }
+        guard iconLeading > labelLeading + 80 else { return nil }
+        let room = iconLeading - closedDuoBandNameToPriorityIconGap - labelLeading
+        let width = min(unscheduledBandNameNibWidth, max(40, room))
+        return UnscheduledBandNameColumnFit(
+            width: width,
+            minimumScaleFactor: unscheduledBandNameMinimumScaleFactor
+        )
     }
 
     /// Regular-width windows still split unless we force compact. Duo inner portrait is
