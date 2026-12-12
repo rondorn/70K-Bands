@@ -996,6 +996,8 @@ class _BandsSectionState extends State<BandsSection> {
                                 context,
                                 workspace: widget.workspace,
                                 bands: _bands,
+                                dropboxApi: widget.dropboxApi,
+                                dropboxConnected: widget.dropboxConnected,
                               ),
                         icon: const Icon(Icons.ios_share_outlined, size: 18),
                         label: const Text('Export…'),
@@ -1019,15 +1021,11 @@ class _BandsSectionState extends State<BandsSection> {
                       ? _buildCompactBandsList(order)
                       : LayoutBuilder(
                           builder: (context, constraints) {
-                            final narrowDay = isUnfoldedDuoPortrait(context);
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minWidth: constraints.maxWidth,
-                                ),
-                                child: SingleChildScrollView(
-                                  child: DataTable(
+                            final duoPortrait = isUnfoldedDuoPortrait(context);
+                            return AdminListTableFrame(
+                              viewportWidth: constraints.maxWidth,
+                              duoPortrait: duoPortrait,
+                              child: DataTable(
                                     columnSpacing: 14,
                                     horizontalMargin: 8,
                                     headingRowHeight: 40,
@@ -1054,34 +1052,27 @@ class _BandsSectionState extends State<BandsSection> {
                                         columnWidth: adminTableWideFlexColumn,
                                         label: Text('Band'),
                                       ),
+                                      if (!duoPortrait)
+                                        DataColumn(
+                                          columnWidth: adminTableFlexColumn,
+                                          label: const Text('Country'),
+                                        ),
+                                      if (!duoPortrait)
+                                        DataColumn(
+                                          columnWidth: adminTableWideFlexColumn,
+                                          label: Text('Genre'),
+                                        ),
                                       DataColumn(
-                                        columnWidth: narrowDay
-                                            ? adminTableWideFlexColumn
-                                            : adminTableFlexColumn,
-                                        label: narrowDay
-                                            ? adminTableEllipsisHeading(
-                                                'Country',
-                                              )
-                                            : const Text('Country'),
-                                      ),
-                                      DataColumn(
-                                        columnWidth: adminTableWideFlexColumn,
-                                        label: Text('Genre'),
-                                      ),
-                                      DataColumn(
-                                        columnWidth: narrowDay
+                                        columnWidth: duoPortrait
                                             ? adminTableShortDayColumn
                                             : adminTableFlexColumn,
                                         label: Text('Day'),
                                       ),
-                                      DataColumn(
-                                        columnWidth: adminTableWideFlexColumn,
-                                        label: narrowDay
-                                            ? adminTableEllipsisHeading(
-                                                'Noteworthy',
-                                              )
-                                            : const Text('Noteworthy'),
-                                      ),
+                                      if (!duoPortrait)
+                                        DataColumn(
+                                          columnWidth: adminTableWideFlexColumn,
+                                          label: const Text('Noteworthy'),
+                                        ),
                                       DataColumn(
                                         columnWidth: adminTableActionsColumn,
                                         label: adminTableActionsHeading(),
@@ -1094,35 +1085,34 @@ class _BandsSectionState extends State<BandsSection> {
                                             DataCell(
                                               adminTableText(_bands[i].name),
                                             ),
-                                            DataCell(
-                                              adminTableText(
-                                                _bands[i].country,
-                                                maxLines: narrowDay ? 2 : null,
-                                                overflow: narrowDay
-                                                    ? TextOverflow.ellipsis
-                                                    : null,
+                                            if (!duoPortrait)
+                                              DataCell(
+                                                adminTableText(
+                                                  _bands[i].country,
+                                                ),
                                               ),
-                                            ),
-                                            DataCell(
-                                              adminTableText(_bands[i].genre),
-                                            ),
+                                            if (!duoPortrait)
+                                              DataCell(
+                                                adminTableText(_bands[i].genre),
+                                              ),
                                             DataCell(
                                               adminTableText(
                                                 DayDateAlignment.displayDayTokens(
                                                   _bands[i].day,
                                                   preferredOrder: _approvedDays,
                                                 ),
-                                                maxLines: narrowDay ? 1 : null,
-                                                overflow: narrowDay
+                                                maxLines: duoPortrait ? 1 : null,
+                                                overflow: duoPortrait
                                                     ? TextOverflow.ellipsis
                                                     : null,
                                               ),
                                             ),
-                                            DataCell(
-                                              adminTableText(
-                                                _bands[i].noteworthy,
+                                            if (!duoPortrait)
+                                              DataCell(
+                                                adminTableText(
+                                                  _bands[i].noteworthy,
+                                                ),
                                               ),
-                                            ),
                                             DataCell(
                                               adminTableActionsCell([
                                                 OutlinedButton(
@@ -1167,8 +1157,6 @@ class _BandsSectionState extends State<BandsSection> {
                                         ),
                                     ],
                                   ),
-                                ),
-                              ),
                             );
                           },
                         ),

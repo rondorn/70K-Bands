@@ -411,7 +411,7 @@ class SplitViewLayoutPolicyTests: XCTestCase {
                 labelLeading: 4,
                 iconLeading: 300
             ),
-            "iPhone and iPad must keep the storyboard name column"
+            "The closed-Duo scaled column is not used on iPhone or iPad"
         )
         XCTAssertNil(
             SplitViewLayoutPolicy.closedDuoUnscheduledBandNameColumn(
@@ -420,7 +420,134 @@ class SplitViewLayoutPolicyTests: XCTestCase {
                 labelLeading: 4,
                 iconLeading: 300
             ),
-            "Open Duo must keep the storyboard name column"
+            "Open Duo does not use the closed-Duo scaled column"
+        )
+    }
+
+    func testIPadAndOpenDuoKeepTheBandNameClearOfThePriorityIcon() {
+        XCTAssertTrue(
+            SplitViewLayoutPolicy.shouldKeepUnscheduledBandNameClearOfPriorityIcon(
+                idiom: .pad,
+                hingeAvailable: false,
+                isHingeClosed: false
+            )
+        )
+        XCTAssertTrue(
+            SplitViewLayoutPolicy.shouldKeepUnscheduledBandNameClearOfPriorityIcon(
+                idiom: .phone,
+                hingeAvailable: true,
+                isHingeClosed: false
+            ),
+            "Open Duo list columns are wider or narrower than the iPhone storyboard"
+        )
+    }
+
+    func testPortraitColumnGivesTheNameTheSpaceBeforeTheIcon() {
+        // 11" iPad portrait split is about 350pt. The name must use that column
+        // up to the icon, not stop at the 345pt storyboard frame.
+        let portrait = SplitViewLayoutPolicy.wideUnscheduledBandNameColumnWidth(
+            contentWidth: 350,
+            layoutMarginRight: 16,
+            labelLeading: 4
+        )
+        XCTAssertEqual(portrait, 350 - 16 - 30 - 4)
+        XCTAssertLessThan(portrait, SplitViewLayoutPolicy.unscheduledBandNameNibWidth)
+
+        let landscape = SplitViewLayoutPolicy.wideUnscheduledBandNameColumnWidth(
+            contentWidth: 400,
+            layoutMarginRight: 16,
+            labelLeading: 4
+        )
+        XCTAssertGreaterThan(landscape, portrait)
+    }
+
+    func testWideNameShrinksToFitAndEllipsizesOnlyAtTheFloor() {
+        let short = SplitViewLayoutPolicy.wideUnscheduledBandNameDrawFit(
+            text: "Yob",
+            availableWidth: 300
+        )
+        XCTAssertEqual(short.pointSize, SplitViewLayoutPolicy.unscheduledBandNamePointSize)
+        XCTAssertFalse(short.truncates)
+
+        let longName = "Keys to the Astral Gates and Mystic Doors"
+        let fitted = SplitViewLayoutPolicy.wideUnscheduledBandNameDrawFit(
+            text: longName,
+            availableWidth: 300
+        )
+        XCTAssertGreaterThanOrEqual(
+            fitted.pointSize,
+            SplitViewLayoutPolicy.unscheduledBandNameMinimumPointSize
+        )
+        XCTAssertLessThan(fitted.pointSize, SplitViewLayoutPolicy.unscheduledBandNamePointSize)
+        XCTAssertFalse(fitted.truncates)
+        XCTAssertLessThanOrEqual(
+            SplitViewLayoutPolicy.unscheduledBandNameTextWidth(longName, pointSize: fitted.pointSize),
+            300
+        )
+
+        let squeezed = SplitViewLayoutPolicy.wideUnscheduledBandNameDrawFit(
+            text: longName,
+            availableWidth: 40
+        )
+        XCTAssertEqual(
+            squeezed.pointSize,
+            SplitViewLayoutPolicy.unscheduledBandNameMinimumPointSize,
+            accuracy: 0.01
+        )
+        XCTAssertTrue(squeezed.truncates)
+    }
+
+    func testMeasuredNameColumnIsIPadOnly() {
+        XCTAssertTrue(
+            SplitViewLayoutPolicy.shouldMeasureUnscheduledBandName(
+                idiom: .pad,
+                hingeAvailable: false
+            )
+        )
+        XCTAssertFalse(
+            SplitViewLayoutPolicy.shouldMeasureUnscheduledBandName(
+                idiom: .pad,
+                hingeAvailable: true
+            ),
+            "A hinged device must scale the face instead of using the iPad width cap"
+        )
+        XCTAssertFalse(
+            SplitViewLayoutPolicy.shouldMeasureUnscheduledBandName(
+                idiom: .phone,
+                hingeAvailable: true
+            )
+        )
+        XCTAssertFalse(
+            SplitViewLayoutPolicy.shouldMeasureUnscheduledBandName(
+                idiom: .phone,
+                hingeAvailable: false
+            )
+        )
+    }
+
+    func testIPhoneAndClosedDuoDoNotUseTheWideNameColumn() {
+        XCTAssertFalse(
+            SplitViewLayoutPolicy.shouldKeepUnscheduledBandNameClearOfPriorityIcon(
+                idiom: .phone,
+                hingeAvailable: false,
+                isHingeClosed: false
+            ),
+            "A regular iPhone already fits the storyboard name column"
+        )
+        XCTAssertFalse(
+            SplitViewLayoutPolicy.shouldKeepUnscheduledBandNameClearOfPriorityIcon(
+                idiom: .phone,
+                hingeAvailable: true,
+                isHingeClosed: true
+            ),
+            "Closed Duo keeps its own scaled column"
+        )
+        XCTAssertFalse(
+            SplitViewLayoutPolicy.shouldKeepUnscheduledBandNameClearOfPriorityIcon(
+                idiom: .pad,
+                hingeAvailable: true,
+                isHingeClosed: true
+            )
         )
     }
 

@@ -1,12 +1,19 @@
 import 'package:promoter_admin/src/models/festival_workspace.dart';
 import 'package:promoter_admin/src/models/pointer_file.dart';
+import 'package:promoter_admin/src/services/confidential_testing.dart';
 import 'package:promoter_admin/src/services/csv_util.dart';
 import 'package:promoter_admin/src/services/day_date_alignment.dart';
+import 'package:promoter_admin/src/services/dropbox_api.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/services/schedule_service.dart';
 import 'package:promoter_admin/src/services/schedule_validation.dart';
 
 class PointerService {
+  PointerService({this.dropboxApi});
+
+  /// Used to create confidential testing copies. Null in tests that only parse.
+  final DropboxApi? dropboxApi;
+
   Future<PointerFile> fetchPointer(
     String url, {
     bool forceRefresh = false,
@@ -30,8 +37,9 @@ class PointerService {
     }
     final pointer = await fetchPointer(url, forceRefresh: forceRefresh);
     var updated = workspace.copyWith(
-      eventYear:
-          pointer.eventYear.isNotEmpty ? pointer.eventYear : workspace.eventYear,
+      eventYear: pointer.eventYear.isNotEmpty
+          ? pointer.eventYear
+          : workspace.eventYear,
       bandListUrl: normalizeDropboxUrl(pointer.artistUrl),
       scheduleUrl: normalizeDropboxUrl(pointer.scheduleUrl),
       descriptionMapUrl: normalizeDropboxUrl(pointer.descriptionMapUrl),
@@ -50,7 +58,49 @@ class PointerService {
         updated = updated.copyWith(clearDataSourceYearOverride: true);
       }
     }
-    return updated.withoutStaleYearReports();
+    return _useConfidentialTestingFiles(updated.withoutStaleYearReports());
+  }
+
+  /// Point artists, schedule, and description map at private copies.
+  ///
+  /// The pointer keeps its public testing URLs. A missing confidential file
+  /// is created from the public testing file so the first edit starts from
+  /// the current public data. Later loads leave an existing confidential file
+  /// alone. Archived demo years stay on the public files.
+  Future<FestivalWorkspace> _useConfidentialTestingFiles(
+    FestivalWorkspace workspace,
+  ) async {
+    if (!workspace.usesConfidentialTesting) return workspace;
+    if (workspace.hasDataSourceYearOverride) return workspace;
+    final api = dropboxApi;
+    if (api == null) {
+      throw StateError(
+        'Dropbox is required to open confidential testing files.',
+      );
+    }
+    final artists = await _confidentialShareUrl(api, workspace.bandListUrl);
+    final schedule = await _confidentialShareUrl(api, workspace.scheduleUrl);
+    final map = await _confidentialShareUrl(api, workspace.descriptionMapUrl);
+    return workspace.copyWith(
+      bandListUrl: artists,
+      scheduleUrl: schedule,
+      descriptionMapUrl: map,
+    );
+  }
+
+  Future<String> _confidentialShareUrl(DropboxApi api, String publicUrl) async {
+    final url = publicUrl.trim();
+    if (url.isEmpty) return url;
+    final path = await api.resolveApiPath(url);
+    final confidentialPath = confidentialTestingApiPath(path);
+    if (confidentialPath.toLowerCase() == path.toLowerCase()) {
+      return normalizeDropboxUrl(url);
+    }
+    if (!await api.fileExists(confidentialPath)) {
+      final body = await fetchUrlText(url);
+      await api.ensureTextFile(confidentialPath, body);
+    }
+    return api.shareUrlForPath(confidentialPath);
   }
 
   /// List archived years on the Testing pointer available as temporary data
@@ -61,8 +111,7 @@ class PointerService {
   }) async {
     final testingUrl = workspace.testingPointerUrl.trim();
     if (testingUrl.isEmpty) return const [];
-    final testing =
-        await fetchPointer(testingUrl, forceRefresh: forceRefresh);
+    final testing = await fetchPointer(testingUrl, forceRefresh: forceRefresh);
     return testing.dataSourceYears;
   }
 
@@ -84,8 +133,7 @@ class PointerService {
         'Testing link is required to look up archived year $target.',
       );
     }
-    final testing =
-        await fetchPointer(testingUrl, forceRefresh: forceRefresh);
+    final testing = await fetchPointer(testingUrl, forceRefresh: forceRefresh);
     final urls = testing.urlsForYear(target);
     if (urls == null) {
       throw StateError(
@@ -111,8 +159,7 @@ class PointerService {
     FestivalWorkspace workspace, {
     bool forceRefresh = false,
   }) async {
-    final cleared =
-        workspace.copyWith(clearDataSourceYearOverride: true);
+    final cleared = workspace.copyWith(clearDataSourceYearOverride: true);
     return applyTestingPointer(cleared, forceRefresh: forceRefresh);
   }
 
@@ -137,12 +184,16 @@ class PointerService {
       return updated;
     }
 
-    final production =
-        await fetchPointer(productionUrl, forceRefresh: forceRefresh);
-    updated = updated.copyWith(
-      allowCustomAlerts: production.allowCustomAlerts,
-      reportUrl: normalizeDropboxUrl(production.endUserReportUrl),
-    ).withoutStaleYearReports();
+    final production = await fetchPointer(
+      productionUrl,
+      forceRefresh: forceRefresh,
+    );
+    updated = updated
+        .copyWith(
+          allowCustomAlerts: production.allowCustomAlerts,
+          reportUrl: normalizeDropboxUrl(production.endUserReportUrl),
+        )
+        .withoutStaleYearReports();
 
     final vocabScheduleUrl = production.scheduleUrlForVocabulary;
     if (vocabScheduleUrl.isEmpty) {
@@ -247,9 +298,8 @@ class PointerService {
     bool forceRefresh = false,
   }) async {
     final text = await fetchUrlText(bandListUrl, forceRefresh: forceRefresh);
-    return parseLineupCsvPreservingOrder(text)
-        .map((row) => row.name.trim())
-        .where((name) => name.isNotEmpty)
-        .toList();
+    return parseLineupCsvPreservingOrder(
+      text,
+    ).map((row) => row.name.trim()).where((name) => name.isNotEmpty).toList();
   }
 }

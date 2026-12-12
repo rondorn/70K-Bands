@@ -34,14 +34,14 @@ class PromoterAdminApp extends StatefulWidget {
 
 class _PromoterAdminAppState extends State<PromoterAdminApp> {
   final _store = WorkspaceStore();
-  final _pointers = PointerService();
   final _auth = DropboxAuth();
+  late final DropboxApi _dropboxApi = DropboxApi(_auth);
+  late final PointerService _pointers = PointerService(dropboxApi: _dropboxApi);
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _navigatorKey = GlobalKey<NavigatorState>();
   var _updateCheckStarted = false;
 
   FestivalRegistry? _registry;
-  late final DropboxApi _dropboxApi = DropboxApi(_auth);
   late final LineupService _lineup = LineupService(
     pointerService: _pointers,
     dropboxApi: _dropboxApi,

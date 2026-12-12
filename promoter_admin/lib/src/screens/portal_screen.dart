@@ -195,9 +195,12 @@ class _PortalScreenState extends State<PortalScreen> {
       case AppSection.settings:
         if (_showPromote) {
           return (
-            heading: 'Publish to Production',
-            subheading:
-                'Copy Testing artists, schedule, and descriptions to Production',
+            heading: _ws.usesConfidentialTesting
+                ? 'Publish to Testing and Production'
+                : 'Publish to Production',
+            subheading: _ws.usesConfidentialTesting
+                ? 'Copy confidential working files to live Testing and Production'
+                : 'Copy Testing artists, schedule, and descriptions to Production',
           );
         }
         return (
@@ -215,15 +218,18 @@ class _PortalScreenState extends State<PortalScreen> {
               )
             : (
                 heading: 'Artists',
-                subheading:
-                    'Testing lineup (what Advanced → Testing shows in the app)',
+                subheading: _ws.usesConfidentialTesting
+                    ? 'Confidential working lineup (not listed on the pointer)'
+                    : 'Testing lineup (what Advanced → Testing shows in the app)',
               );
       case AppSection.schedule:
         switch (_scheduleTab) {
           case ScheduleTab.view:
             return (
               heading: 'Schedule View',
-              subheading: 'Events on the Testing schedule',
+              subheading: _ws.usesConfidentialTesting
+                  ? 'Events on the confidential working schedule'
+                  : 'Events on the Testing schedule',
             );
           case ScheduleTab.stats:
             return (
@@ -238,7 +244,9 @@ class _PortalScreenState extends State<PortalScreen> {
           case ScheduleTab.entry:
             return (
               heading: 'Schedule Entry',
-              subheading: 'Add events to the Testing schedule',
+              subheading: _ws.usesConfidentialTesting
+                  ? 'Add events to the confidential working schedule'
+                  : 'Add events to the Testing schedule',
             );
         }
       case AppSection.descriptions:
@@ -247,8 +255,8 @@ class _PortalScreenState extends State<PortalScreen> {
                 heading: _descriptionFormHeading,
                 subheading: _ws.canEditDescriptions
                     ? (_ws.usesEmergencyLocalMode
-                        ? 'Save description files locally and update the map CSV'
-                        : 'Save to Dropbox and update the description map')
+                          ? 'Save description files locally and update the map CSV'
+                          : 'Save to Dropbox and update the description map')
                     : 'Save a Dropbox file and share the link with the description admin',
               )
             : (

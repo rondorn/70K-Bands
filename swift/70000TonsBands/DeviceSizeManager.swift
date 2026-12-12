@@ -111,9 +111,16 @@ enum SplitViewLayoutPolicy {
     /// Storyboard unscheduled band name (tag 12): x = 4, width = 345, bold 25pt, floor 9pt.
     static let unscheduledBandNameNibLeading: CGFloat = 4
     static let unscheduledBandNameNibWidth: CGFloat = 345
+    static let unscheduledBandNamePointSize: CGFloat = 25
     static let unscheduledBandNameMinimumScaleFactor: CGFloat = 9.0 / 25.0
+    /// Storyboard priority icon (tag 7) is 30pt wide.
+    static let unscheduledBandNamePriorityIconWidth: CGFloat = 30
     /// Space left between the last glyph and the priority icon after the name scales.
     static let closedDuoBandNameToPriorityIconGap: CGFloat = 6
+    /// Smallest face the unscheduled name may use. Below this, the title ellipsizes.
+    static var unscheduledBandNameMinimumPointSize: CGFloat {
+        unscheduledBandNamePointSize * unscheduledBandNameMinimumScaleFactor
+    }
 
     struct UnscheduledBandNameColumnFit: Equatable {
         var width: CGFloat
@@ -139,6 +146,89 @@ enum SplitViewLayoutPolicy {
             width: width,
             minimumScaleFactor: unscheduledBandNameMinimumScaleFactor
         )
+    }
+
+    /// Width of the iPad / open-Duo name once the priority icon is pinned to the
+    /// cell's trailing margin (storyboard: trailingMargin = icon.trailing − 6).
+    static func wideUnscheduledBandNameColumnWidth(
+        contentWidth: CGFloat,
+        layoutMarginRight: CGFloat,
+        labelLeading: CGFloat
+    ) -> CGFloat {
+        let iconTrailing = contentWidth - layoutMarginRight + closedDuoBandNameToPriorityIconGap
+        let iconLeading = iconTrailing - unscheduledBandNamePriorityIconWidth
+        return max(0, iconLeading - closedDuoBandNameToPriorityIconGap - labelLeading)
+    }
+
+    struct UnscheduledBandNameDrawFit: Equatable {
+        var pointSize: CGFloat
+        /// True when the title is still wider than the column at the 9pt floor.
+        var truncates: Bool
+    }
+
+    /// Largest bold face in 9...25pt that fits `text` in `availableWidth`.
+    /// At 9pt, a title that still does not fit is marked for tail truncation.
+    static func wideUnscheduledBandNameDrawFit(
+        text: String,
+        availableWidth: CGFloat
+    ) -> UnscheduledBandNameDrawFit {
+        let base = unscheduledBandNamePointSize
+        let minimum = unscheduledBandNameMinimumPointSize
+        guard !text.isEmpty else {
+            return UnscheduledBandNameDrawFit(pointSize: base, truncates: false)
+        }
+        guard availableWidth > 1 else {
+            return UnscheduledBandNameDrawFit(pointSize: minimum, truncates: true)
+        }
+        if unscheduledBandNameTextWidth(text, pointSize: base) <= availableWidth {
+            return UnscheduledBandNameDrawFit(pointSize: base, truncates: false)
+        }
+        if unscheduledBandNameTextWidth(text, pointSize: minimum) > availableWidth {
+            return UnscheduledBandNameDrawFit(pointSize: minimum, truncates: true)
+        }
+        var low = minimum
+        var high = base
+        var best = minimum
+        for _ in 0..<12 {
+            let mid = (low + high) / 2
+            if unscheduledBandNameTextWidth(text, pointSize: mid) <= availableWidth {
+                best = mid
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        return UnscheduledBandNameDrawFit(pointSize: best, truncates: false)
+    }
+
+    static func unscheduledBandNameTextWidth(_ text: String, pointSize: CGFloat) -> CGFloat {
+        let font = UIFont.boldSystemFont(ofSize: pointSize)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    /// Hard width cap plus an explicit face size. iPad only.
+    /// On a Duo the same constant fights the priority icon: the glyph collapses
+    /// and the title ellipsizes instead of scaling. A hinge device keeps the
+    /// trailing pin and lets the 25pt face scale down to 9pt.
+    static func shouldMeasureUnscheduledBandName(
+        idiom: UIUserInterfaceIdiom,
+        hingeAvailable: Bool
+    ) -> Bool {
+        idiom == .pad && !hingeAvailable
+    }
+
+    /// iPad and open Duo list columns are not the iPhone storyboard width.
+    /// The unscheduled name runs to the priority icon and scales down to 9pt.
+    /// A title that still does not fit at 9pt ellipsizes. Closed Duo keeps its
+    /// own scaled column. A regular iPhone already fits the storyboard column.
+    static func shouldKeepUnscheduledBandNameClearOfPriorityIcon(
+        idiom: UIUserInterfaceIdiom,
+        hingeAvailable: Bool,
+        isHingeClosed: Bool
+    ) -> Bool {
+        if hingeAvailable && isHingeClosed { return false }
+        if idiom == .pad { return true }
+        return hingeAvailable && !isHingeClosed
     }
 
     /// Regular-width windows still split unless we force compact. Duo inner portrait is

@@ -240,6 +240,25 @@ void main() {
   });
 
   group('status icon safe inset', () {
+    test('unfolded Duo portrait locks the table to the viewport', () {
+      final portrait = dataTableLayoutConstraints(
+        viewportWidth: 640,
+        duoPortrait: true,
+      );
+      expect(portrait.minWidth, 640);
+      expect(portrait.maxWidth, 640);
+      final landscape = dataTableLayoutConstraints(
+        viewportWidth: 1100,
+        duoPortrait: false,
+      );
+      expect(landscape.minWidth, 1100);
+      expect(landscape.maxWidth, double.infinity);
+      expect(
+        dataTableLayoutConstraints(viewportWidth: 0, duoPortrait: true),
+        const BoxConstraints(),
+      );
+    });
+
     test('only unfolded Duo portrait ignores the Wi-Fi gutter', () {
       expect(
         ignoreStatusIconSafeInset(unfoldedDuo: true, isLandscape: false),

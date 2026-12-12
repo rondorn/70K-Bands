@@ -103,6 +103,50 @@ bool ignoreStatusIconSafeInset({
   return unfoldedDuo && !isLandscape;
 }
 
+/// List table frame. Duo portrait is exactly the viewport, so the row cannot
+/// scroll sideways. Every other layout may grow past the viewport and scroll.
+BoxConstraints dataTableLayoutConstraints({
+  required double viewportWidth,
+  required bool duoPortrait,
+}) {
+  if (viewportWidth <= 0) return const BoxConstraints();
+  if (!duoPortrait) return BoxConstraints(minWidth: viewportWidth);
+  return BoxConstraints.tightFor(width: viewportWidth);
+}
+
+/// Vertical list scroll. Horizontal scroll stays available except on unfolded
+/// Duo portrait, where columns are omitted instead.
+class AdminListTableFrame extends StatelessWidget {
+  const AdminListTableFrame({
+    super.key,
+    required this.viewportWidth,
+    required this.duoPortrait,
+    required this.child,
+  });
+
+  final double viewportWidth;
+  final bool duoPortrait;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final table = SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: dataTableLayoutConstraints(
+          viewportWidth: viewportWidth,
+          duoPortrait: duoPortrait,
+        ),
+        child: child,
+      ),
+    );
+    if (duoPortrait) return table;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: table,
+    );
+  }
+}
+
 /// Open Duo with the short edge across the top. Landscape is wider than tall.
 bool isUnfoldedDuoPortrait(BuildContext context) {
   final size = MediaQuery.sizeOf(context);

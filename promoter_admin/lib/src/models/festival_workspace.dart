@@ -50,6 +50,7 @@ class FestivalWorkspace {
     this.ownsMasterFilesFolder = false,
     this.umcApiEnabled = false,
     this.umcScheduleApiUrl = '',
+    this.confidentialTesting = false,
   });
 
   /// Stable id within the local multi-festival registry.
@@ -162,6 +163,16 @@ class FestivalWorkspace {
 
   /// UMC artists/schedule JSON URL. Stored on this machine only.
   final String umcScheduleApiUrl;
+
+  /// Promoter-only. Day-to-day edits use private copies of the testing files.
+  /// Those copies are not listed on the pointer. Ignored unless this user can
+  /// write the testing pointer ([canEditPointers]). Omitted from festival
+  /// setup exports so volunteers keep using the public testing files.
+  final bool confidentialTesting;
+
+  /// True when this workspace should read and write the confidential copies.
+  bool get usesConfidentialTesting =>
+      confidentialTesting && canEditPointers && !usesEmergencyLocalMode;
 
   bool get hasSplitAccessFolders =>
       artistFilesFolderPath.trim().isNotEmpty ||
@@ -325,6 +336,7 @@ class FestivalWorkspace {
     bool? ownsMasterFilesFolder,
     bool? umcApiEnabled,
     String? umcScheduleApiUrl,
+    bool? confidentialTesting,
   }) {
     return FestivalWorkspace(
       id: id ?? this.id,
@@ -386,6 +398,7 @@ class FestivalWorkspace {
           ownsMasterFilesFolder ?? this.ownsMasterFilesFolder,
       umcApiEnabled: umcApiEnabled ?? this.umcApiEnabled,
       umcScheduleApiUrl: umcScheduleApiUrl ?? this.umcScheduleApiUrl,
+      confidentialTesting: confidentialTesting ?? this.confidentialTesting,
     );
   }
 
@@ -429,6 +442,7 @@ class FestivalWorkspace {
     'masterFilesFolderPath': masterFilesFolderPath,
     'umcApiEnabled': umcApiEnabled ? '1' : '0',
     'umcScheduleApiUrl': umcScheduleApiUrl,
+    'confidentialTesting': confidentialTesting ? '1' : '0',
   };
 
   static bool _boolPref(
@@ -495,6 +509,11 @@ class FestivalWorkspace {
       masterFilesFolderPath: map['masterFilesFolderPath'] ?? '',
       umcApiEnabled: _boolPref(map, 'umcApiEnabled', fallback: false),
       umcScheduleApiUrl: (map['umcScheduleApiUrl'] ?? '').trim(),
+      confidentialTesting: _boolPref(
+        map,
+        'confidentialTesting',
+        fallback: false,
+      ),
     );
   }
 }
@@ -508,7 +527,7 @@ class BandRow {
   String get genre => (fields['genre'] ?? '').trim();
   String get country => (fields['country'] ?? '').trim();
   String get noteworthy => (fields['noteworthy'] ?? '').trim();
+
   /// Artist Day (`Pre`, `Day 1`, or `;`-separated). Accepts Title Case or lowercase key.
-  String get day =>
-      (fields['Day'] ?? fields['day'] ?? '').trim();
+  String get day => (fields['Day'] ?? fields['day'] ?? '').trim();
 }

@@ -272,6 +272,106 @@ class PromoteService {
     };
   }
 
+  /// Confidential mode edits private copies stored on the workspace.
+  /// Otherwise the source is the pointer's public testing URL.
+  String _sourceUrl({
+    required FestivalWorkspace workspace,
+    required String key,
+    required Map<String, String> pointerTestingUrls,
+  }) {
+    if (!workspace.usesConfidentialTesting) {
+      return (pointerTestingUrls[key] ?? '').trim();
+    }
+    switch (key) {
+      case 'band_list_url':
+        return workspace.bandListUrl.trim();
+      case 'schedule_url':
+        return workspace.scheduleUrl.trim();
+      case 'description_map_url':
+        return workspace.descriptionMapUrl.trim();
+    }
+    return (pointerTestingUrls[key] ?? '').trim();
+  }
+
+  /// When the confidential file and the public testing file disagree, publish
+  /// still has work even if Production already matches the confidential file.
+  Future<void> _noteLiveTestingDrift({
+    required PromoteDiff diff,
+    required Map<String, String> testUrls,
+    required FestivalWorkspace workspace,
+    required bool forceRefresh,
+    required String? bandsTesting,
+    required String? scheduleTesting,
+    required String? mapTesting,
+  }) async {
+    Future<void> note({
+      required String key,
+      required String label,
+      required String? sourceText,
+      required bool Function(String live) equivalent,
+      required void Function() markDiffer,
+    }) async {
+      if (sourceText == null) return;
+      final liveUrl = (testUrls[key] ?? '').trim();
+      final sourceUrl = _sourceUrl(
+        workspace: workspace,
+        key: key,
+        pointerTestingUrls: testUrls,
+      );
+      if (liveUrl.isEmpty || sourceUrl.isEmpty) return;
+      if (await sameDataFile(sourceUrl, liveUrl)) return;
+      try {
+        final liveText = await fetchUrlText(
+          liveUrl,
+          forceRefresh: forceRefresh,
+        );
+        if (!equivalent(liveText)) {
+          markDiffer();
+          diff.messages.add(
+            'Live Testing $label differs from the confidential file and will '
+            'be updated on publish.',
+          );
+        }
+      } catch (e) {
+        markDiffer();
+        diff.messages.add(
+          'Could not compare live Testing $label with the confidential file: $e',
+        );
+      }
+    }
+
+    await note(
+      key: 'band_list_url',
+      label: 'artists',
+      sourceText: bandsTesting,
+      equivalent: (live) => PromoteService.bandsCsvEquivalent(
+        testingCsv: bandsTesting!,
+        productionCsv: live,
+      ),
+      markDiffer: () => diff.bandsContentDiffer = true,
+    );
+    await note(
+      key: 'schedule_url',
+      label: 'schedule',
+      sourceText: scheduleTesting,
+      equivalent: (live) => PromoteService.scheduleCsvEquivalent(
+        testingCsv: scheduleTesting!,
+        productionCsv: live,
+      ),
+      markDiffer: () => diff.eventsContentDiffer = true,
+    );
+    await note(
+      key: 'description_map_url',
+      label: 'description map',
+      sourceText: mapTesting,
+      equivalent: (live) => PromoteService.mapCsvEquivalent(
+        testingCsv: mapTesting!,
+        productionCsv: live,
+      ),
+      markDiffer: () => diff.mapContentDiffer = true,
+    );
+  }
+
   Future<String> _productionShareUrlForTestingUrl(
     String testingShareUrl,
   ) async {
@@ -740,10 +840,17 @@ class PromoteService {
       yearRoll: yearRoll,
     );
 
+    final confidential = workspace.usesConfidentialTesting;
     final diff = PromoteDiff(
       testingYear: testingYear,
       productionYear: productionYear,
     );
+    if (confidential) {
+      diff.messages.add(
+        'Confidential working files are copied to the live Testing files and '
+        'Production together. Those working files are not listed on the pointer.',
+      );
+    }
 
     if (yearRoll) {
       diff.messages.add(
@@ -757,7 +864,11 @@ class PromoteService {
     }
 
     Future<void> noteShare(String key, String label) async {
-      final tUrl = (testUrls[key] ?? '').trim();
+      final tUrl = _sourceUrl(
+        workspace: workspace,
+        key: key,
+        pointerTestingUrls: testUrls,
+      );
       final pUrl = (destUrls[key] ?? '').trim();
       if (tUrl.isEmpty || pUrl.isEmpty) return;
       if (!await sameDataFile(tUrl, pUrl)) return;
@@ -788,7 +899,11 @@ class PromoteService {
       String label, {
       String? testingOverride,
     }) async {
-      final tUrl = testUrls[key] ?? '';
+      final tUrl = _sourceUrl(
+        workspace: workspace,
+        key: key,
+        pointerTestingUrls: testUrls,
+      );
       final pUrl = destUrls[key] ?? '';
       if (tUrl.isEmpty || pUrl.isEmpty) {
         return (
@@ -932,9 +1047,24 @@ class PromoteService {
       );
     }
 
+    if (confidential) {
+      await _noteLiveTestingDrift(
+        diff: diff,
+        testUrls: testUrls,
+        workspace: workspace,
+        forceRefresh: forceRefresh,
+        bandsTesting: bands.testing,
+        scheduleTesting: schedule.testing,
+        mapTesting: map.testing,
+      );
+    }
+
     if (!diff.hasPublishableChanges && !diff.scheduleShared) {
       diff.messages.add(
-        'Testing and Production data files match — nothing to publish.',
+        confidential
+            ? 'Confidential working files already match live Testing and '
+                  'Production — nothing to publish.'
+            : 'Testing and Production data files match — nothing to publish.',
       );
     }
 
@@ -1041,13 +1171,79 @@ class PromoteService {
         continue;
       }
       anyEnabled = true;
-      final src = testUrls[job.key] ?? '';
+      final src = _sourceUrl(
+        workspace: workspace,
+        key: job.key,
+        pointerTestingUrls: testUrls,
+      );
+      final live = (testUrls[job.key] ?? '').trim();
       final dest = destUrls[job.key] ?? '';
       final archivedProd = (prodUrls[job.key] ?? '').trim();
       if (src.isEmpty || dest.isEmpty) {
         throw StateError(
           'Cannot promote ${job.label}: missing URL on pointer.',
         );
+      }
+      if (workspace.usesConfidentialTesting) {
+        if (live.isEmpty) {
+          throw StateError(
+            'Cannot promote ${job.label}: missing live Testing URL on the pointer.',
+          );
+        }
+        if (await sameDataFile(src, live)) {
+          throw StateError(
+            'Confidential ${job.label} is not separate from the live Testing file. '
+            'Save configuration with Confidential testing files checked, then try again.',
+          );
+        }
+        if (job.key == 'schedule_url' && await sameDataFile(src, dest)) {
+          throw StateError(
+            'Confidential schedule and Production resolve to the same file. '
+            'Refusing to publish.',
+          );
+        }
+        try {
+          final text = await fetchUrlText(src);
+          if (job.key == 'band_list_url') {
+            String productionBefore = '';
+            try {
+              productionBefore = await fetchUrlText(dest);
+            } catch (_) {
+              productionBefore = '';
+            }
+            testingLineupText = text;
+            productionLineupBeforeText = productionBefore;
+          }
+          await dropboxApi.uploadTextInPlace(live, text);
+          if (!await sameDataFile(live, dest)) {
+            if (yearRoll && archivedProd.isNotEmpty) {
+              final destPath = await dropboxApi.resolveApiPath(dest);
+              final archivedPath = await dropboxApi.resolveApiPath(
+                archivedProd,
+              );
+              if (destPath.toLowerCase() == archivedPath.toLowerCase()) {
+                throw StateError(
+                  'Refusing to overwrite $productionYear production ${job.label} '
+                  '($archivedPath). Year-roll data must go to a separate $testingYear file.',
+                );
+              }
+            }
+            await dropboxApi.uploadTextInPlace(dest, text);
+          }
+          if (job.key == 'band_list_url') {
+            lineupPromoted = true;
+          }
+          diff.messages.add(
+            'Updated live Testing and Production ${job.label} from the confidential file.',
+          );
+        } catch (e) {
+          if (e is StateError &&
+              e.message.startsWith('Refusing to overwrite')) {
+            rethrow;
+          }
+          throw StateError('Failed promoting ${job.label}: $e');
+        }
+        continue;
       }
       if (await sameDataFile(src, dest)) {
         if (job.key == 'schedule_url') {

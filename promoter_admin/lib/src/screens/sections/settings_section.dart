@@ -20,6 +20,7 @@ import 'package:promoter_admin/src/services/desktop_update_stub.dart'
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/services/emergency_local_mode_support.dart';
 import 'package:promoter_admin/src/services/local_content_store.dart';
+import 'package:promoter_admin/src/services/artists_export/logo_cache.dart';
 import 'package:promoter_admin/src/services/lineup_service.dart';
 import 'package:promoter_admin/src/services/schedule_service.dart';
 import 'package:promoter_admin/src/services/schedule_validation.dart';
@@ -110,6 +111,7 @@ class _SettingsSectionState extends State<SettingsSection> {
   late bool _canViewReports;
   late bool _useCityStateField;
   late bool _umcApiEnabled;
+  late bool _confidentialTesting;
   late final TextEditingController _umcScheduleApiUrl;
   String? _status;
   String? _error;
@@ -168,6 +170,7 @@ class _SettingsSectionState extends State<SettingsSection> {
     _canViewReports = widget.workspace.canViewReports;
     _useCityStateField = widget.workspace.useCityStateField;
     _umcApiEnabled = widget.workspace.umcApiEnabled;
+    _confidentialTesting = widget.workspace.confidentialTesting;
     _umcScheduleApiUrl = TextEditingController(
       text: widget.workspace.umcScheduleApiUrl,
     );
@@ -245,6 +248,7 @@ class _SettingsSectionState extends State<SettingsSection> {
     _canViewReports = w.canViewReports;
     _useCityStateField = w.useCityStateField;
     _umcApiEnabled = w.umcApiEnabled;
+    _confidentialTesting = w.confidentialTesting;
     if (_umcScheduleApiUrl.text != w.umcScheduleApiUrl) {
       _umcScheduleApiUrl.text = w.umcScheduleApiUrl;
     }
@@ -328,6 +332,7 @@ class _SettingsSectionState extends State<SettingsSection> {
         d.useCityStateField != w.useCityStateField ||
         d.umcApiEnabled != w.umcApiEnabled ||
         d.umcScheduleApiUrl != w.umcScheduleApiUrl.trim() ||
+        d.confidentialTesting != w.confidentialTesting ||
         d.emergencyLocalMode != w.emergencyLocalMode ||
         d.emergencyLocalPaths != w.emergencyLocalPaths;
   }
@@ -366,6 +371,7 @@ class _SettingsSectionState extends State<SettingsSection> {
       useCityStateField: _useCityStateField,
       umcApiEnabled: _umcApiEnabled,
       umcScheduleApiUrl: _umcScheduleApiUrl.text.trim(),
+      confidentialTesting: _confidentialTesting,
       emergencyLocalMode: _emergencyLocalMode,
       emergencyLocalPaths: _emergencyLocalPaths,
     );
@@ -565,9 +571,11 @@ class _SettingsSectionState extends State<SettingsSection> {
       var draft = await _draftReadyToPersist();
       draft = _applyEmergencyEditFlags(draft);
 
+      final confidentialChanged =
+          draft.confidentialTesting != before.confidentialTesting;
       if (!draft.usesEmergencyLocalMode &&
           draft.testingPointerUrl.isNotEmpty &&
-          draft.bandListUrl.isEmpty) {
+          (draft.bandListUrl.isEmpty || confidentialChanged)) {
         if (draft.productionPointerUrl.isNotEmpty) {
           draft = await widget.pointerService.applyPointers(draft);
         } else {
@@ -1511,6 +1519,24 @@ class _SettingsSectionState extends State<SettingsSection> {
     }
   }
 
+  Future<void> _flushLogoCache() async {
+    setState(() {
+      _error = null;
+      _status = null;
+    });
+    try {
+      await LogoCache.flush();
+      if (!mounted) return;
+      setState(() => _status = 'Logo cache cleared.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _status = null;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.showPromote) {
@@ -1563,12 +1589,18 @@ class _SettingsSectionState extends State<SettingsSection> {
                     setState(() => _emergencyLocalPaths = paths),
               )
             else
-              const Text(
-                'All files live on Dropbox. Edit against Testing '
-                '(Advanced → Testing in the fan app). '
-                'Publish to Production updates what most attendees see. '
-                'Your app developer may ask you to copy the Testing and Production links below.',
-                style: TextStyle(color: AppColors.muted),
+              Text(
+                _confidentialTesting && _canEditPointers
+                    ? 'Edits use confidential working files that are not listed '
+                          'on the pointer. Volunteers and the fan app keep using '
+                          'the public Testing files until you publish. Publish '
+                          'writes those working files to the live Testing files '
+                          'and Production at the same time.'
+                    : 'All files live on Dropbox. Edit against Testing '
+                          '(Advanced → Testing in the fan app). '
+                          'Publish to Production updates what most attendees see. '
+                          'Your app developer may ask you to copy the Testing and Production links below.',
+                style: const TextStyle(color: AppColors.muted),
               ),
             const SizedBox(height: 16),
             FormRow(
@@ -1821,6 +1853,41 @@ class _SettingsSectionState extends State<SettingsSection> {
                       'Description map',
                       widget.workspace.descriptionMapUrl,
                     ),
+                    if (widget.workspace.usesConfidentialTesting)
+                      const _StatusLine(
+                        'Working files',
+                        'Confidential copies — not listed on the pointer',
+                      ),
+                    if (_canEditPointers) ...[
+                      const SizedBox(height: 8),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: const Text('Confidential testing files'),
+                        subtitle: const Text(
+                          'Promoter only. Day-to-day edits use private copies of '
+                          'the Testing files. Those copies are not on the pointer, '
+                          'so volunteers and the fan app keep the public Testing '
+                          'files. Publish writes the private copies to the live '
+                          'Testing files and Production at the same time.',
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                        value: _confidentialTesting,
+                        onChanged: _busy || !widget.dropboxConnected
+                            ? null
+                            : (value) => setState(
+                                () => _confidentialTesting = value ?? false,
+                              ),
+                      ),
+                      if (!widget.dropboxConnected)
+                        const HintText(
+                          'Connect Dropbox before turning confidential testing files on.',
+                        ),
+                    ],
                     if (widget.workspace.eventYear.isNotEmpty)
                       _ReadonlyLine('Event year', widget.workspace.eventYear),
                     if (widget.workspace.reportsFolderUrl.trim().isNotEmpty)
@@ -2159,6 +2226,23 @@ class _SettingsSectionState extends State<SettingsSection> {
                         ? null
                         : (v) =>
                               setState(() => _useCityStateField = v ?? false),
+                  ),
+                ],
+              ),
+            ),
+            FormRow(
+              label: 'Preferences',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  OutlinedButton(
+                    onPressed: _busy ? null : _flushLogoCache,
+                    child: const Text('Clear logo cache'),
+                  ),
+                  const HintText(
+                    'Logos are kept on this device. A logo downloads when its '
+                    'cache is empty or its URL has changed. Clear the cache if '
+                    'a logo looks wrong.',
                   ),
                 ],
               ),
@@ -2573,6 +2657,7 @@ class _PromotePanelState extends State<_PromotePanel> {
             .isNotEmpty,
         chooseAnnouncement: chooseAnnouncement,
         initiallyUnchecked: _uncheckedAnnounce,
+        confidentialTesting: widget.workspace.usesConfidentialTesting,
       ),
     );
     if (confirmed == null || !mounted) return;
@@ -2597,12 +2682,15 @@ class _PromotePanelState extends State<_PromotePanel> {
       final alertQueued = diff.messages.any(
         (m) => m.contains('Queued band announcement'),
       );
+      final publishedTo = widget.workspace.usesConfidentialTesting
+          ? 'Published to Testing and Production.'
+          : 'Published to Production.';
       final status = alertQueued
-          ? 'Published to Production. Queued push for '
+          ? '$publishedTo Queued push for '
                 '${PromoteService.lineupChangePhrase(added: diff.announcedAddedBandNames.length, removed: diff.announcedRemovedBandNames.length)} '
                 '— ALL app users will see that announcement when it sends. '
                 'Processing can take up to 10 minutes.'
-          : 'Published to Production.';
+          : publishedTo;
 
       setState(() {
         _promoting = false;
@@ -2660,6 +2748,9 @@ class _PromotePanelState extends State<_PromotePanel> {
       return 'Nothing to publish';
     }
     if (yearRoll) return 'Publish year $testingYear → Production';
+    if (widget.workspace.usesConfidentialTesting) {
+      return 'Publish to Testing and Production';
+    }
     return 'Publish Testing → Production';
   }
 
@@ -2686,10 +2777,16 @@ class _PromotePanelState extends State<_PromotePanel> {
             Text(
               yearRoll
                   ? 'Testing is on a newer event year than Production. Publish '
-                        'copies Testing artists, schedule, and description map onto '
+                        'copies ${workspace.usesConfidentialTesting ? 'the confidential working files' : 'Testing artists, schedule, and description map'} onto '
                         'the new-year Production files, then updates the Production '
                         'pointer file (archive Current as $productionYear, set Current '
                         'to $testingYear).'
+                        '${workspace.usesConfidentialTesting ? ' The same data is written to the live Testing files at the same time.' : ''}'
+                  : workspace.usesConfidentialTesting
+                  ? 'Day-to-day edits use confidential working files that are not '
+                        'listed on the pointer. Publish writes those files to the '
+                        'live Testing files and Production at the same time, '
+                        'without breaking Dropbox share links.'
                   : 'Day-to-day edits use Testing. Publish to Production copies '
                         'artists, schedule, and description map onto the Production files '
                         'without breaking Dropbox share links.',
@@ -2702,9 +2799,12 @@ class _PromotePanelState extends State<_PromotePanel> {
                         'CSV data goes into the $testingYear Production files only; '
                         '$productionYear Production files are left as-is. The Production '
                         'pointer file is then updated so Current points at $testingYear.'
-                  : 'Verify artists, schedule, and descriptions look correct in '
-                        'Testing (fan app: Advanced → Testing) before publishing. '
-                        'Production is what most attendees see.',
+                        '${workspace.usesConfidentialTesting ? ' Live Testing files get the same data at the same time.' : ''}'
+                  : workspace.usesConfidentialTesting
+                  ? 'Publish writes the confidential working files to the live '
+                        'Testing files and Production at the same time. '
+                        'Production is what most attendees see.'
+                  : 'Production is what most attendees see.',
             ),
             if (workspace.hasDataSourceYearOverride) ...[
               const SizedBox(height: 12),
@@ -3088,6 +3188,7 @@ class _PromoteConfirmDialog extends StatefulWidget {
     required this.alertFolderConfigured,
     required this.chooseAnnouncement,
     required this.initiallyUnchecked,
+    required this.confidentialTesting,
   });
 
   final String festivalName;
@@ -3099,6 +3200,7 @@ class _PromoteConfirmDialog extends StatefulWidget {
   final bool alertFolderConfigured;
   final bool chooseAnnouncement;
   final Set<String> initiallyUnchecked;
+  final bool confidentialTesting;
 
   @override
   State<_PromoteConfirmDialog> createState() => _PromoteConfirmDialogState();
@@ -3148,6 +3250,8 @@ class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
       title: Text(
         yearRoll
             ? 'Confirm publish year ${diff!.testingYear} to Production'
+            : widget.confidentialTesting
+            ? 'Confirm publish to Testing and Production'
             : 'Confirm publish to Production',
       ),
       content: SizedBox(
@@ -3162,7 +3266,14 @@ class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
                     ? 'This will rewrite the Production pointer file for '
                           '“${widget.festivalName}” (archive ${diff!.productionYear}, '
                           'Current → ${diff.testingYear}) and overwrite the new-year '
-                          'Production CSVs. Most attendees see Production. '
+                          'Production CSVs.'
+                          '${widget.confidentialTesting ? ' The live Testing files get the same data.' : ''} '
+                          'Most attendees see Production. '
+                          'This cannot be undone from the admin app.'
+                    : widget.confidentialTesting
+                    ? 'This will overwrite the live Testing files and Production for '
+                          '“${widget.festivalName}” with the confidential working files. '
+                          'Most attendees see Production. The pointer is not changed. '
                           'This cannot be undone from the admin app.'
                     : 'This will overwrite Production data for '
                           '“${widget.festivalName}”. Most attendees see Production. '
@@ -3215,9 +3326,7 @@ class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
                 ),
               ],
               const Text(
-                'Before continuing, confirm you have already checked that '
-                'everything looks correct in Testing '
-                '(artists, schedule, descriptions).',
+                'Review the preview below, then confirm this is what you want to publish.',
                 style: TextStyle(color: AppColors.heading, fontSize: 14),
               ),
               const SizedBox(height: 14),
@@ -3270,9 +3379,11 @@ class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
                 onChanged: (v) => setState(() => _verifiedTesting = v ?? false),
                 title: Text(
                   yearRoll
-                      ? 'I have verified Testing ($testingYearLabel) looks correct '
-                            'and want to publish that year to Production'
-                      : 'I have verified Testing looks correct and want to publish to Production',
+                      ? 'I have reviewed this preview and want to publish '
+                            '$testingYearLabel to Production'
+                      : widget.confidentialTesting
+                      ? 'I have reviewed this preview and want to publish to Testing and Production'
+                      : 'I have reviewed this preview and want to publish to Production',
                   style: const TextStyle(
                     color: AppColors.heading,
                     fontSize: 14,

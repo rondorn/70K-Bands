@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:promoter_admin/src/services/artists_export/artist_export_entry.dart';
+import 'package:promoter_admin/src/services/artists_export/logo_cache.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/services/platform_http.dart';
 import 'package:promoter_admin/src/services/windows_system_http.dart';
@@ -22,6 +23,7 @@ class LogoFetcher {
   static const int defaultInterRequestDelayMaxMs = 400;
 
   static final Random _random = Random();
+  static final Map<String, Future<Uint8List?>> _inflight = {};
 
   static bool isMetalArchivesHost(String url) {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
@@ -47,6 +49,8 @@ class LogoFetcher {
   }) async {
     final normalized = normalizeFetchUrl(url);
     if (normalized.isEmpty) return null;
+    final cached = await LogoCache.read(normalized);
+    if (cached != null) return cached;
 
     // Cover Art Archive on Windows: system HTTP, not Dart. Metal Archives
     // is unchanged and still uses its own client below.
@@ -60,6 +64,7 @@ class LogoFetcher {
           fetched.status! >= 200 &&
           fetched.status! < 300 &&
           fetched.bytes.isNotEmpty) {
+        await LogoCache.store(normalized, fetched.bytes);
         return fetched.bytes;
       }
       return null;
@@ -72,11 +77,14 @@ class LogoFetcher {
             ? createMetalArchivesHttpClient()
             : http.Client());
     try {
-      return await _fetchWithRetries(
+      return await _cachedOrDownload(
         normalized,
-        client: resolvedClient,
-        maxAttempts: maxAttempts,
-        backoff: backoff,
+        () => _fetchWithRetries(
+          normalized,
+          client: resolvedClient,
+          maxAttempts: maxAttempts,
+          backoff: backoff,
+        ),
       );
     } finally {
       if (ownsClient) resolvedClient.close();
@@ -121,16 +129,24 @@ class LogoFetcher {
         if (entry.imageUrl.isEmpty) continue;
         final url = normalizeFetchUrl(entry.imageUrl);
         if (url.isEmpty) continue;
+        final cached = await LogoCache.read(url);
+        if (cached != null) {
+          results[index] = entry.copyWith(imageBytes: cached);
+          continue;
+        }
         final pause = pauseBetween();
         if (pause > Duration.zero) {
           await Future<void>.delayed(pause);
         }
         final useMa = isMetalArchivesHost(url);
-        final bytes = await _fetchWithRetries(
+        final bytes = await _cachedOrDownload(
           url,
-          client: useMa ? (maClient ?? genericClient) : genericClient,
-          maxAttempts: maxAttempts,
-          backoff: backoff,
+          () => _fetchWithRetries(
+            url,
+            client: useMa ? (maClient ?? genericClient) : genericClient,
+            maxAttempts: maxAttempts,
+            backoff: backoff,
+          ),
         );
         if (bytes != null) {
           results[index] = entry.copyWith(imageBytes: bytes);
@@ -149,6 +165,33 @@ class LogoFetcher {
       if (ownsMa) maClient?.close();
     }
     return results;
+  }
+
+  /// One download per URL, then stored. A URL already on disk is not fetched.
+  static Future<Uint8List?> _cachedOrDownload(
+    String normalized,
+    Future<Uint8List?> Function() download,
+  ) async {
+    final cached = await LogoCache.read(normalized);
+    if (cached != null) return cached;
+    final existing = _inflight[normalized];
+    if (existing != null) return existing;
+    final future = () async {
+      final again = await LogoCache.read(normalized);
+      if (again != null) return again;
+      final bytes = await download();
+      if (bytes == null || bytes.isEmpty) return null;
+      await LogoCache.store(normalized, bytes);
+      return bytes;
+    }();
+    _inflight[normalized] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inflight[normalized], future)) {
+        _inflight.remove(normalized);
+      }
+    }
   }
 
   static Future<Uint8List?> _fetchWithRetries(

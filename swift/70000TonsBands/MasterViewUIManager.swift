@@ -84,6 +84,28 @@ private enum BandListIconAlignmentFlag {
     static var box: UInt8 = 0
 }
 
+/// iPad / open Duo: unscheduled name ends at the priority icon.
+private final class WideBandNameColumnBox: NSObject {
+    let leading: NSLayoutConstraint
+    let trailing: NSLayoutConstraint
+    /// Required cap so a long title cannot grow past the icon when its
+    /// intrinsic width fights the trailing pin.
+    let maximumWidth: NSLayoutConstraint
+    init(
+        leading: NSLayoutConstraint,
+        trailing: NSLayoutConstraint,
+        maximumWidth: NSLayoutConstraint
+    ) {
+        self.leading = leading
+        self.trailing = trailing
+        self.maximumWidth = maximumWidth
+    }
+}
+
+private enum WideBandNameColumnFlag {
+    static var box: UInt8 = 0
+}
+
 /// UI Manager for MasterViewController
 /// Handles cell configuration, table view helpers, and UI updates
 class MasterViewUIManager {
@@ -173,6 +195,7 @@ class MasterViewUIManager {
         insetClosedDuoBandListPriorityIcon(of: cell)
         fitClosedDuoUnscheduledBandName(of: cell)
         alignBandListPriorityIconWithName(of: cell)
+        fitWideBandListNameColumn(of: cell)
     }
 
     /// Storyboard: contentView.trailingMargin = rankImage.trailing - 6 (id Pzs-Qh-pAZ).
@@ -213,7 +236,8 @@ class MasterViewUIManager {
     /// priority icon and scale the 25pt face down (to the storyboard 9pt floor)
     /// so a long name does not draw through the icon. The label has no storyboard
     /// width constraint, so a frame write does not survive the next layout pass.
-    /// iPhone and open Duo never get these constraints — that column is already tight.
+    /// iPad and open Duo use a separate column that stops at the icon. A regular
+    /// iPhone keeps the storyboard frame.
     private func fitClosedDuoUnscheduledBandName(of cell: UITableViewCell) {
         guard let label = cell.viewWithTag(12) as? UILabel else { return }
         let closed = DeviceSizeManager.shared.hingeAvailable && DeviceSizeManager.shared.isHingeClosed
@@ -224,6 +248,8 @@ class MasterViewUIManager {
         if objc_getAssociatedObject(label, &ClosedDuoBandNameFitFlag.column) == nil {
             installClosedDuoBandNameColumn(on: label, icon: icon, in: cell.contentView)
         }
+        label.font = UIFont.boldSystemFont(ofSize: SplitViewLayoutPolicy.unscheduledBandNamePointSize)
+        label.preferredMaxLayoutWidth = 0
         label.numberOfLines = 1
         label.lineBreakMode = .byTruncatingTail
         label.adjustsFontSizeToFitWidth = true
@@ -391,6 +417,133 @@ class MasterViewUIManager {
             }
         }
         return (centerY, top)
+    }
+
+    /// iPad and open Duo: stop the unscheduled name at the priority icon.
+    /// iPad sets the face from the measured column (portrait was ignoring
+    /// scale-to-fit). Duo keeps the 25pt face and lets it scale to 9pt so a
+    /// measured constant cannot collapse the priority icon. Closed Duo keeps
+    /// its own column. A regular iPhone keeps the storyboard frame.
+    private func fitWideBandListNameColumn(of cell: UITableViewCell) {
+        guard let label = cell.viewWithTag(12) as? UILabel else { return }
+        let want = !label.isHidden && SplitViewLayoutPolicy.shouldKeepUnscheduledBandNameClearOfPriorityIcon(
+            idiom: UIDevice.current.userInterfaceIdiom,
+            hingeAvailable: DeviceSizeManager.shared.hingeAvailable,
+            isHingeClosed: DeviceSizeManager.shared.isHingeClosed
+        )
+        if let box = objc_getAssociatedObject(label, &WideBandNameColumnFlag.box) as? WideBandNameColumnBox {
+            if want {
+                applyWideBandNameColumn(box, to: label, in: cell)
+            } else {
+                parkWideBandNameColumn(box, on: label)
+            }
+            return
+        }
+        guard want, let icon = cell.viewWithTag(7) else { return }
+        let leadingConstant = (label.frame.minX > 0.5 && label.frame.minX < 24)
+            ? label.frame.minX
+            : SplitViewLayoutPolicy.unscheduledBandNameNibLeading
+        let leading = label.leadingAnchor.constraint(
+            equalTo: cell.contentView.leadingAnchor,
+            constant: leadingConstant
+        )
+        let trailing = label.trailingAnchor.constraint(
+            equalTo: icon.leadingAnchor,
+            constant: -SplitViewLayoutPolicy.closedDuoBandNameToPriorityIconGap
+        )
+        // Below the required width cap, so a measured column always wins and a
+        // long name cannot paint through the icon.
+        trailing.priority = UILayoutPriority(999)
+        let maximumWidth = label.widthAnchor.constraint(lessThanOrEqualToConstant: 10000)
+        let box = WideBandNameColumnBox(
+            leading: leading,
+            trailing: trailing,
+            maximumWidth: maximumWidth
+        )
+        objc_setAssociatedObject(label, &WideBandNameColumnFlag.box, box, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        applyWideBandNameColumn(box, to: label, in: cell)
+    }
+
+    private func applyWideBandNameColumn(
+        _ box: WideBandNameColumnBox,
+        to label: UILabel,
+        in cell: UITableViewCell
+    ) {
+        let measure = SplitViewLayoutPolicy.shouldMeasureUnscheduledBandName(
+            idiom: UIDevice.current.userInterfaceIdiom,
+            hingeAvailable: DeviceSizeManager.shared.hingeAvailable
+        )
+        NSLayoutConstraint.activate([box.leading, box.trailing])
+        label.numberOfLines = 1
+        label.lineBreakMode = .byTruncatingTail
+        label.clipsToBounds = true
+        label.baselineAdjustment = .alignCenters
+        label.allowsDefaultTighteningForTruncation = true
+        guard measure else {
+            box.maximumWidth.isActive = false
+            box.trailing.priority = .required
+            label.setContentCompressionResistancePriority(UILayoutPriority(200), for: .horizontal)
+            label.setContentHuggingPriority(UILayoutPriority(200), for: .horizontal)
+            label.font = UIFont.boldSystemFont(ofSize: SplitViewLayoutPolicy.unscheduledBandNamePointSize)
+            label.preferredMaxLayoutWidth = 0
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = SplitViewLayoutPolicy.unscheduledBandNameMinimumScaleFactor
+            return
+        }
+        let available = wideNameAvailableWidth(in: cell, labelLeading: box.leading.constant)
+        if let available, available > 40 {
+            box.maximumWidth.constant = available
+            box.maximumWidth.isActive = true
+        }
+        box.trailing.priority = UILayoutPriority(999)
+        label.setContentCompressionResistancePriority(.fittingSizeLevel, for: .horizontal)
+        label.setContentHuggingPriority(.fittingSizeLevel, for: .horizontal)
+        label.adjustsFontSizeToFitWidth = false
+        label.minimumScaleFactor = 0
+        guard let available, available > 40 else { return }
+        let fit = SplitViewLayoutPolicy.wideUnscheduledBandNameDrawFit(
+            text: label.text ?? "",
+            availableWidth: available
+        )
+        label.font = UIFont.boldSystemFont(ofSize: fit.pointSize)
+        label.preferredMaxLayoutWidth = available
+    }
+
+    /// Space for the name before the priority icon. Uses the icon's laid-out
+    /// frame when this cell already has its column width; otherwise the
+    /// storyboard pin (icon against the trailing margin).
+    private func wideNameAvailableWidth(in cell: UITableViewCell, labelLeading: CGFloat) -> CGFloat? {
+        let contentWidth = cell.contentView.bounds.width
+        guard contentWidth > 1 else { return nil }
+        if let icon = cell.viewWithTag(7) {
+            let iconLeading = icon.frame.minX
+            let laidOut = iconLeading > labelLeading + 40 && iconLeading <= contentWidth - 20
+            if laidOut {
+                return iconLeading - SplitViewLayoutPolicy.closedDuoBandNameToPriorityIconGap - labelLeading
+            }
+        }
+        return SplitViewLayoutPolicy.wideUnscheduledBandNameColumnWidth(
+            contentWidth: contentWidth,
+            layoutMarginRight: cell.contentView.layoutMargins.right,
+            labelLeading: labelLeading
+        )
+    }
+
+    /// Schedule rows and the closed cover turn the wide column off. The
+    /// constraints stay installed so the next band-list row can turn them on.
+    private func parkWideBandNameColumn(_ box: WideBandNameColumnBox, on label: UILabel) {
+        NSLayoutConstraint.deactivate([box.leading, box.trailing, box.maximumWidth])
+        label.font = UIFont.boldSystemFont(ofSize: SplitViewLayoutPolicy.unscheduledBandNamePointSize)
+        // Closed Duo installs its own column and sets compression itself.
+        // Leave the 25pt face in place so that column scales from the storyboard size.
+        guard objc_getAssociatedObject(label, &ClosedDuoBandNameFitFlag.column) == nil else { return }
+        label.preferredMaxLayoutWidth = 100
+        label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        label.adjustsFontSizeToFitWidth = false
+        label.minimumScaleFactor = 0
+        label.baselineAdjustment = .alignBaselines
+        label.allowsDefaultTighteningForTruncation = false
     }
 
     private func insetDayColumn(of cell: UITableViewCell, trailing: CGFloat) {
@@ -697,6 +850,7 @@ class MasterViewUIManager {
         // measured against the priority icon after layout.
         fitClosedDuoUnscheduledBandName(of: cell)
         alignBandListPriorityIconWithName(of: cell)
+        fitWideBandListNameColumn(of: cell)
     }
     
     // MARK: - UI Updates

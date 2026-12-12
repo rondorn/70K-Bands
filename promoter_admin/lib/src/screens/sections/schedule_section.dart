@@ -1352,14 +1352,11 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                       ? _buildCompactScheduleList(order)
                       : LayoutBuilder(
                           builder: (context, constraints) {
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minWidth: constraints.maxWidth,
-                                ),
-                                child: SingleChildScrollView(
-                                  child: DataTable(
+                            final duoPortrait = isUnfoldedDuoPortrait(context);
+                            return AdminListTableFrame(
+                              viewportWidth: constraints.maxWidth,
+                              duoPortrait: duoPortrait,
+                              child: DataTable(
                                     columnSpacing: 14,
                                     horizontalMargin: 8,
                                     headingRowHeight: 40,
@@ -1382,10 +1379,11 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                       const Color(0xFF222222),
                                     ),
                                     columns: [
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('Sync'),
-                                      ),
+                                      if (!duoPortrait)
+                                        DataColumn(
+                                          columnWidth: adminTableIntrinsicColumn,
+                                          label: Text('Sync'),
+                                        ),
                                       DataColumn(
                                         columnWidth: adminTableWideFlexColumn,
                                         label: Text('Band'),
@@ -1394,10 +1392,11 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                         columnWidth: adminTableWideFlexColumn,
                                         label: Text('Location'),
                                       ),
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('Date'),
-                                      ),
+                                      if (!duoPortrait)
+                                        DataColumn(
+                                          columnWidth: adminTableIntrinsicColumn,
+                                          label: Text('Date'),
+                                        ),
                                       DataColumn(
                                         columnWidth: adminTableIntrinsicColumn,
                                         label: Text('Day'),
@@ -1406,14 +1405,16 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                         columnWidth: adminTableIntrinsicColumn,
                                         label: Text('Start'),
                                       ),
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('End'),
-                                      ),
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('Type'),
-                                      ),
+                                      if (!duoPortrait) ...[
+                                        DataColumn(
+                                          columnWidth: adminTableIntrinsicColumn,
+                                          label: Text('End'),
+                                        ),
+                                        DataColumn(
+                                          columnWidth: adminTableIntrinsicColumn,
+                                          label: Text('Type'),
+                                        ),
+                                      ],
                                       DataColumn(
                                         columnWidth: adminTableActionsColumn,
                                         label: adminTableActionsHeading(),
@@ -1444,7 +1445,8 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                                 return null;
                                               }),
                                           cells: [
-                                            DataCell(_syncChipFor(_events[i])),
+                                            if (!duoPortrait)
+                                              DataCell(_syncChipFor(_events[i])),
                                             DataCell(
                                               adminTableText(_events[i].band),
                                             ),
@@ -1453,12 +1455,13 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                                 _events[i].location,
                                               ),
                                             ),
-                                            DataCell(
-                                              adminTableText(
-                                                _events[i].date,
-                                                maxWidth: 88,
+                                            if (!duoPortrait)
+                                              DataCell(
+                                                adminTableText(
+                                                  _events[i].date,
+                                                  maxWidth: 88,
+                                                ),
                                               ),
-                                            ),
                                             DataCell(
                                               adminTableText(
                                                 _events[i].day,
@@ -1471,18 +1474,20 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                                 maxWidth: 64,
                                               ),
                                             ),
-                                            DataCell(
-                                              adminTableText(
-                                                _events[i].endTime,
-                                                maxWidth: 64,
+                                            if (!duoPortrait) ...[
+                                              DataCell(
+                                                adminTableText(
+                                                  _events[i].endTime,
+                                                  maxWidth: 64,
+                                                ),
                                               ),
-                                            ),
-                                            DataCell(
-                                              adminTableText(
-                                                _events[i].type,
-                                                maxWidth: 100,
+                                              DataCell(
+                                                adminTableText(
+                                                  _events[i].type,
+                                                  maxWidth: 100,
+                                                ),
                                               ),
-                                            ),
+                                            ],
                                             DataCell(
                                               adminTableActionsCell([
                                                 OutlinedButton(
@@ -1527,8 +1532,6 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                         ),
                                     ],
                                   ),
-                                ),
-                              ),
                             );
                           },
                         ),
@@ -1647,18 +1650,15 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                           'No artists or schedule events to summarize yet.',
                           style: TextStyle(color: AppColors.muted),
                         )
-                      : isTruncatedListLayout(context)
+                      : isTruncatedListLayout(context) ||
+                            isUnfoldedDuoPortrait(context)
                       ? _buildCompactStatsList(bands, typeCols, stats)
                       : LayoutBuilder(
                           builder: (context, constraints) {
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minWidth: constraints.maxWidth,
-                                ),
-                                child: SingleChildScrollView(
-                                  child: DataTable(
+                            return AdminListTableFrame(
+                              viewportWidth: constraints.maxWidth,
+                              duoPortrait: false,
+                              child: DataTable(
                                     columnSpacing: 18,
                                     horizontalMargin: 8,
                                     headingRowHeight: 40,
@@ -1720,8 +1720,6 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                                         ),
                                     ],
                                   ),
-                                ),
-                              ),
                             );
                           },
                         ),

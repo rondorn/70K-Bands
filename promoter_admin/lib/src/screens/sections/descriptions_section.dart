@@ -855,14 +855,11 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
                       ? _buildCompactDescriptionsList(visible)
                       : LayoutBuilder(
                           builder: (context, constraints) {
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minWidth: constraints.maxWidth,
-                                ),
-                                child: SingleChildScrollView(
-                                  child: DataTable(
+                            final duoPortrait = isUnfoldedDuoPortrait(context);
+                            return AdminListTableFrame(
+                              viewportWidth: constraints.maxWidth,
+                              duoPortrait: duoPortrait,
+                              child: DataTable(
                                     columnSpacing: 14,
                                     horizontalMargin: 8,
                                     headingRowHeight: 40,
@@ -876,18 +873,23 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
                                         columnWidth: adminTableWideFlexColumn,
                                         label: Text('Artist'),
                                       ),
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('Status'),
-                                      ),
-                                      DataColumn(
-                                        columnWidth: adminTableCacheDateColumn,
-                                        label: Text('Cache date'),
-                                      ),
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('Last editor'),
-                                      ),
+                                      if (!duoPortrait) ...[
+                                        DataColumn(
+                                          columnWidth:
+                                              adminTableIntrinsicColumn,
+                                          label: Text('Status'),
+                                        ),
+                                        DataColumn(
+                                          columnWidth:
+                                              adminTableCacheDateColumn,
+                                          label: Text('Cache date'),
+                                        ),
+                                        DataColumn(
+                                          columnWidth:
+                                              adminTableIntrinsicColumn,
+                                          label: Text('Last editor'),
+                                        ),
+                                      ],
                                       DataColumn(
                                         columnWidth:
                                             adminTableWideActionsColumn,
@@ -914,49 +916,53 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
                                                 ),
                                               ),
                                             ),
-                                            DataCell(
-                                              adminTableText(
+                                            if (!duoPortrait) ...[
+                                              DataCell(
+                                                adminTableText(
+                                                  row.hasDescription
+                                                      ? (row.inLineup
+                                                            ? 'On map'
+                                                            : 'On map (not in lineup)')
+                                                      : 'No description',
+                                                  maxWidth: 140,
+                                                  style: TextStyle(
+                                                    color: row.hasDescription
+                                                        ? AppColors.label
+                                                        : AppColors.muted,
+                                                  ),
+                                                ),
+                                              ),
+                                              DataCell(
+                                                adminTableText(
+                                                  row.entry?.date ?? '—',
+                                                  maxWidth:
+                                                      adminTableCacheDateWidth,
+                                                  style: TextStyle(
+                                                    color: row.hasDescription
+                                                        ? AppColors.label
+                                                        : AppColors.muted,
+                                                  ),
+                                                ),
+                                              ),
+                                              DataCell(
                                                 row.hasDescription
-                                                    ? (row.inLineup
-                                                          ? 'On map'
-                                                          : 'On map (not in lineup)')
-                                                    : 'No description',
-                                                maxWidth: 140,
-                                                style: TextStyle(
-                                                  color: row.hasDescription
-                                                      ? AppColors.label
-                                                      : AppColors.muted,
-                                                ),
-                                              ),
-                                            ),
-                                            DataCell(
-                                              adminTableText(
-                                                row.entry?.date ?? '—',
-                                                maxWidth:
-                                                    adminTableCacheDateWidth,
-                                                style: TextStyle(
-                                                  color: row.hasDescription
-                                                      ? AppColors.label
-                                                      : AppColors.muted,
-                                                ),
-                                              ),
-                                            ),
-                                            DataCell(
-                                              row.hasDescription
-                                                  ? DescriptionEditorIndicator(
-                                                      updatedBy:
-                                                          row.entry?.updatedBy,
-                                                      currentAccount: widget
-                                                          .currentAccountLabel,
-                                                      compact: true,
-                                                    )
-                                                  : adminTableText(
-                                                      '—',
-                                                      style: const TextStyle(
-                                                        color: AppColors.muted,
+                                                    ? DescriptionEditorIndicator(
+                                                        updatedBy: row
+                                                            .entry
+                                                            ?.updatedBy,
+                                                        currentAccount: widget
+                                                            .currentAccountLabel,
+                                                        compact: true,
+                                                      )
+                                                    : adminTableText(
+                                                        '—',
+                                                        style: const TextStyle(
+                                                          color:
+                                                              AppColors.muted,
+                                                        ),
                                                       ),
-                                                    ),
-                                            ),
+                                              ),
+                                            ],
                                             DataCell(
                                               adminTableActionsCell([
                                                 if (!row.hasDescription) ...[
@@ -1016,8 +1022,6 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
                                         ),
                                     ],
                                   ),
-                                ),
-                              ),
                             );
                           },
                         ),

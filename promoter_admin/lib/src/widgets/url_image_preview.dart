@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import 'package:promoter_admin/src/services/artists_export/logo_cache.dart';
 import 'package:promoter_admin/src/services/artists_export/logo_fetcher.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/theme/app_theme.dart';
@@ -99,6 +100,7 @@ class _UrlImagePreviewState extends State<UrlImagePreview> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onTextChanged);
+    LogoCache.addFlushListener(_onCacheFlushed);
     _resolved = resolvePreviewImageUrl(widget.controller.text);
     if (_resolved.isNotEmpty) {
       _loadPreview(_resolved);
@@ -120,8 +122,14 @@ class _UrlImagePreviewState extends State<UrlImagePreview> {
   void dispose() {
     _timer?.cancel();
     _loadGen++;
+    LogoCache.removeFlushListener(_onCacheFlushed);
     widget.controller.removeListener(_onTextChanged);
     super.dispose();
+  }
+
+  void _onCacheFlushed() {
+    if (!mounted || _resolved.isEmpty) return;
+    _loadPreview(_resolved);
   }
 
   void _onTextChanged() {
