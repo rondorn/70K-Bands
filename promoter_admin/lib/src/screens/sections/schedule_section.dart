@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:promoter_admin/src/models/attendee_schedule_prompt.dart';
 import 'package:promoter_admin/src/models/festival_workspace.dart';
 import 'package:promoter_admin/src/services/day_date_alignment.dart';
+import 'package:promoter_admin/src/services/description_link_markup.dart';
 import 'package:promoter_admin/src/services/description_map_service.dart';
 import 'package:promoter_admin/src/services/emergency_local_mode_support.dart';
 import 'package:promoter_admin/src/services/dropbox_api.dart';
@@ -116,9 +117,18 @@ class _ScheduleSectionState extends State<ScheduleSection> {
   final _descriptionText = TextEditingController();
   final _imageUrl = TextEditingController();
   final _filter = TextEditingController();
+  String _loadedDescriptionText = '';
+  String _loadedDescriptionUrl = '';
+  String _loadedDescriptionLabel = '';
+  bool _loadingEventDescription = false;
+  bool _descriptionLoadFailed = false;
+  int _descriptionLoadGeneration = 0;
 
   bool get _isNonBand =>
       ScheduleValidation.isNonBandEventType((_type ?? '').trim());
+
+  bool get _ownsEventDescription =>
+      ScheduleValidation.ownsStandaloneDescription((_type ?? '').trim());
 
   static String _nonBandHelp(String type) {
     switch (type.trim()) {
@@ -559,7 +569,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     _error = null;
     _band = DropdownOptions.empty;
     _notes.clear();
-    _descriptionText.clear();
+    _resetEventDescription();
     _imageUrl.clear();
     // Keep _type, _venue, _day, _date, start/end/length as-is.
   }
@@ -617,7 +627,12 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     final endMin = _endMin.trim().isEmpty ? ' ' : _endMin;
     final end = '$endHour:$endMin';
 
-    final descriptionBody = _descriptionText.text.trim();
+    final descriptionBody = _descriptionText.text;
+    final descriptionChanged = !descriptionTextUnchanged(
+      _loadedDescriptionText,
+      descriptionBody,
+    );
+    final ownsDescription = ScheduleValidation.ownsStandaloneDescription(type);
 
     setState(() {
       _committing = true;
@@ -626,7 +641,15 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     });
 
     try {
-      if (nonBand && descriptionBody.isNotEmpty) {
+      if (ownsDescription && _loadingEventDescription) {
+        throw StateError('Description is still loading.');
+      }
+      if (ownsDescription && _descriptionLoadFailed && descriptionChanged) {
+        throw StateError(
+          'The description could not be loaded, so it was not saved.',
+        );
+      }
+      if (nonBand && !ownsDescription && descriptionBody.trim().isNotEmpty) {
         final canEditMap = widget.workspace.canEditDescriptions;
         if (canEditMap) {
           if (widget.workspace.descriptionMapUrl.trim().isEmpty) {
@@ -639,13 +662,13 @@ class _ScheduleSectionState extends State<ScheduleSection> {
               .writeDescriptionAndUpsertMap(
                 workspace: widget.workspace,
                 labelName: band,
-                text: descriptionBody,
+                text: descriptionBody.trim(),
               );
         } else {
           descriptionUrl = await widget.descriptionMapService
               .writeDescriptionFileForUser(
                 labelName: band,
-                text: descriptionBody,
+                text: descriptionBody.trim(),
                 promptForFolder: () => showDropboxFolderPicker(
                   context: context,
                   dropboxApi: widget.dropboxApi,
@@ -693,13 +716,70 @@ class _ScheduleSectionState extends State<ScheduleSection> {
       final wasUpdate =
           editIdx != null && editIdx >= 0 && editIdx < updated.length;
 
-      // When editing a non-band event without new description text, keep
-      // the existing description URL on the row.
+      var savedDescriptionUrl = wasUpdate
+          ? updated[editIdx].descriptionUrl
+          : event.descriptionUrl;
+      var descriptionNote = '';
+      if (ownsDescription &&
+          descriptionChanged &&
+          descriptionBody.trim().isNotEmpty) {
+        final sameLabel =
+            _loadedDescriptionLabel.toLowerCase() == band.toLowerCase();
+        if (sameLabel &&
+            _loadedDescriptionUrl.isNotEmpty &&
+            widget.workspace.canEditDescriptions) {
+          final wrote = await widget.descriptionMapService
+              .updateDescriptionTextInPlace(
+                workspace: widget.workspace,
+                labelName: band,
+                shareUrl: _loadedDescriptionUrl,
+                text: descriptionBody,
+              );
+          if (wrote) {
+            if (savedDescriptionUrl.trim().isEmpty) {
+              savedDescriptionUrl = _loadedDescriptionUrl;
+            }
+            descriptionNote = 'Description updated.';
+          }
+        } else if (widget.workspace.canEditDescriptions) {
+          if (widget.workspace.descriptionMapUrl.trim().isEmpty) {
+            throw StateError(
+              'Description map URL is not configured — '
+              'Load festival data in Settings, or clear the description text.',
+            );
+          }
+          savedDescriptionUrl = await widget.descriptionMapService
+              .writeDescriptionAndUpsertMap(
+                workspace: widget.workspace,
+                labelName: band,
+                text: descriptionBody,
+              );
+          descriptionNote = 'Description saved and added to the map.';
+        } else {
+          savedDescriptionUrl = await widget.descriptionMapService
+              .writeDescriptionFileForUser(
+                labelName: band,
+                text: descriptionBody,
+                promptForFolder: () => showDropboxFolderPicker(
+                  context: context,
+                  dropboxApi: widget.dropboxApi,
+                  title: 'Where should descriptions be saved?',
+                ),
+              );
+          descriptionNote =
+              'Description file saved — copy the link below for the description admin.';
+        }
+      }
+
+      // Unofficial events still keep a blank edit from wiping a stored URL.
+      // Owned descriptions keep the row URL whenever the text is unchanged.
       ScheduleEvent toSave = event;
       if (wasUpdate &&
-          nonBand &&
-          descriptionBody.isEmpty &&
-          updated[editIdx].descriptionUrl.trim().isNotEmpty) {
+          ((nonBand &&
+                  !ownsDescription &&
+                  descriptionBody.trim().isEmpty &&
+                  updated[editIdx].descriptionUrl.trim().isNotEmpty) ||
+              ownsDescription)) {
         toSave = ScheduleEvent(
           band: event.band,
           location: event.location,
@@ -708,7 +788,22 @@ class _ScheduleSectionState extends State<ScheduleSection> {
           startTime: event.startTime,
           endTime: event.endTime,
           type: event.type,
-          descriptionUrl: updated[editIdx].descriptionUrl,
+          descriptionUrl: savedDescriptionUrl.trim().isEmpty
+              ? ' '
+              : savedDescriptionUrl,
+          notes: event.notes,
+          imageUrl: event.imageUrl,
+        );
+      } else if (ownsDescription && savedDescriptionUrl.trim().isNotEmpty) {
+        toSave = ScheduleEvent(
+          band: event.band,
+          location: event.location,
+          date: event.date,
+          day: event.day,
+          startTime: event.startTime,
+          endTime: event.endTime,
+          type: event.type,
+          descriptionUrl: savedDescriptionUrl,
           notes: event.notes,
           imageUrl: event.imageUrl,
         );
@@ -724,8 +819,14 @@ class _ScheduleSectionState extends State<ScheduleSection> {
         updated,
       );
       final savedIndex = _indexOfMergeEvent(saved, toSave);
+      if (ownsDescription) {
+        descriptionUrl = savedDescriptionUrl;
+      }
+      final wroteDescription = ownsDescription
+          ? descriptionNote.isNotEmpty
+          : descriptionBody.trim().isNotEmpty;
       final handoffLink =
-          descriptionBody.isNotEmpty &&
+          wroteDescription &&
               !widget.workspace.canEditDescriptions &&
               descriptionUrl.trim().isNotEmpty
           ? descriptionUrl.trim()
@@ -737,11 +838,13 @@ class _ScheduleSectionState extends State<ScheduleSection> {
           saved: toSave,
           savedIndex: savedIndex,
           wasUpdate: wasUpdate,
-          extraMessage: descriptionBody.isEmpty
-              ? ''
-              : (widget.workspace.canEditDescriptions
-                    ? 'Description saved and added to the map.'
-                    : 'Description file saved — copy the link below for the description admin.'),
+          extraMessage: ownsDescription
+              ? descriptionNote
+              : (descriptionBody.trim().isEmpty
+                    ? ''
+                    : (widget.workspace.canEditDescriptions
+                          ? 'Description saved and added to the map.'
+                          : 'Description file saved — copy the link below for the description admin.')),
         );
       });
       await _refreshOutstanding();
@@ -759,7 +862,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
       _editingIndex = null;
       _band = DropdownOptions.empty;
       _notes.clear();
-      _descriptionText.clear();
+      _resetEventDescription();
       _imageUrl.clear();
       _error = null;
       _message = null;
@@ -805,16 +908,95 @@ class _ScheduleSectionState extends State<ScheduleSection> {
         _imageUrl.text = imageRaw.isEmpty || imageRaw == ' '
             ? ''
             : displayShareUrl(imageRaw);
-        _descriptionText.clear();
+        _resetEventDescription();
       } else {
         _band = DropdownOptions.pick(e.band, DropdownOptions.withEmpty(bands));
         _notes.text = e.notes.trim();
         _imageUrl.clear();
-        _descriptionText.clear();
+        _resetEventDescription();
       }
       _error = null;
     });
+    if (ScheduleValidation.ownsStandaloneDescription(e.type)) {
+      unawaited(_loadEventDescription(e.band));
+    }
     widget.onTabChanged(ScheduleTab.entry);
+  }
+
+  void _resetEventDescription() {
+    _descriptionLoadGeneration++;
+    _descriptionText.clear();
+    _loadedDescriptionText = '';
+    _loadedDescriptionUrl = '';
+    _loadedDescriptionLabel = '';
+    _loadingEventDescription = false;
+    _descriptionLoadFailed = false;
+  }
+
+  Future<void> _loadEventDescription(String label) async {
+    final generation = ++_descriptionLoadGeneration;
+    final name = label.trim();
+    _loadedDescriptionText = '';
+    _loadedDescriptionUrl = '';
+    _loadedDescriptionLabel = name;
+    if (name.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _descriptionText.clear();
+          _loadingEventDescription = false;
+          _descriptionLoadFailed = false;
+        });
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _loadingEventDescription = true;
+        _descriptionLoadFailed = false;
+      });
+    }
+    try {
+      final entries = await widget.descriptionMapService.load(widget.workspace);
+      if (!mounted || generation != _descriptionLoadGeneration) return;
+      DescriptionMapEntry? match;
+      for (final entry in entries) {
+        if (entry.band.toLowerCase() != name.toLowerCase()) continue;
+        if (entry.url.trim().isEmpty) continue;
+        match = entry;
+        break;
+      }
+      if (match == null) {
+        setState(() {
+          _descriptionText.clear();
+          _loadedDescriptionText = '';
+          _loadedDescriptionUrl = '';
+          _loadingEventDescription = false;
+          _descriptionLoadFailed = false;
+        });
+        return;
+      }
+      final text = await widget.descriptionMapService.loadDescriptionText(
+        match.url,
+        mapDate: match.date,
+      );
+      if (!mounted || generation != _descriptionLoadGeneration) return;
+      final editing = descriptionTextForEditing(text);
+      setState(() {
+        _descriptionText.text = editing;
+        _loadedDescriptionText = editing;
+        _loadedDescriptionUrl = match!.url.trim();
+        _loadedDescriptionLabel = name;
+        _loadingEventDescription = false;
+        _descriptionLoadFailed = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _descriptionLoadGeneration) return;
+      setState(() {
+        _loadingEventDescription = false;
+        _descriptionLoadFailed = true;
+        _error = 'Could not load the description: $e';
+      });
+    }
   }
 
   Future<void> _deleteEvent(int index) async {
@@ -1817,7 +1999,12 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                 child: PortalStringDropdown(
                   value: _band,
                   items: _bandOptions,
-                  onChanged: (v) => setState(() => _band = v),
+                  onChanged: (v) {
+                    setState(() => _band = v);
+                    if (_ownsEventDescription && !_isNonBand) {
+                      unawaited(_loadEventDescription(v ?? ''));
+                    }
+                  },
                   emptyLabel: '—',
                   labelBuilder: (b) => b.isEmpty
                       ? (_bandNames.isEmpty ? '— load lineup first —' : '—')
@@ -1850,7 +2037,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
               child: PortalStringDropdown(
                 value: _type,
                 items: _types,
-                onChanged: (v) => setState(() {
+                onChanged: (v) {
                   final next = v ?? DropdownOptions.empty;
                   final wasNonBand = ScheduleValidation.isNonBandEventType(
                     (_type ?? '').trim(),
@@ -1858,16 +2045,29 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                   final nowNonBand = ScheduleValidation.isNonBandEventType(
                     next.trim(),
                   );
-                  _type = next;
-                  if (wasNonBand && !nowNonBand) {
-                    _descriptionText.clear();
-                    _imageUrl.clear();
-                    _notes.clear();
-                  } else if (!wasNonBand && nowNonBand) {
-                    _band = DropdownOptions.empty;
-                    _notes.clear();
+                  final wasOwned = _ownsEventDescription;
+                  String? loadLabel;
+                  setState(() {
+                    _type = next;
+                    if (wasNonBand && !nowNonBand) {
+                      _imageUrl.clear();
+                      _notes.clear();
+                    } else if (!wasNonBand && nowNonBand) {
+                      _band = DropdownOptions.empty;
+                      _notes.clear();
+                    }
+                    if (wasOwned && !_ownsEventDescription) {
+                      _resetEventDescription();
+                    } else if (!wasOwned && _ownsEventDescription) {
+                      loadLabel = nowNonBand
+                          ? _notes.text.trim()
+                          : (_band ?? '').trim();
+                    }
+                  });
+                  if (loadLabel != null) {
+                    unawaited(_loadEventDescription(loadLabel!));
                   }
-                }),
+                },
               ),
             ),
             if (_isNonBand) ...[
@@ -1893,30 +2093,28 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                   ],
                 ),
               ),
-              if (widget.workspace.canEditDescriptions)
-                FormRow(
-                  label: 'Description',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DescriptionBodyField(
-                        controller: _descriptionText,
-                        maxLines: 6,
-                        minLines: 4,
-                        hintText: 'Plain-text description for the app…',
-                      ),
-                      const HintText(
-                        'When you save, the note is written to Dropbox and '
-                        'added to the description map automatically.',
-                      ),
-                      if (_isEditing)
-                        const HintText(
-                          'Leave blank while editing to keep the existing map URL.',
-                        ),
-                    ],
-                  ),
-                ),
             ],
+            if (_ownsEventDescription)
+              FormRow(
+                label: 'Description',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DescriptionBodyField(
+                      controller: _descriptionText,
+                      maxLines: 6,
+                      minLines: 4,
+                      hintText: 'Plain-text description for the app…',
+                    ),
+                    if (_loadingEventDescription)
+                      const HintText('Loading description…'),
+                    const HintText(
+                      'Saved with the description map only when this text '
+                      'has changed.',
+                    ),
+                  ],
+                ),
+              ),
             FormRow(
               label: 'Venue',
               requiredField: true,

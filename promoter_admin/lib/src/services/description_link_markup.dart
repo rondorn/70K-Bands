@@ -16,6 +16,14 @@ String descriptionTextForEditing(String text) {
   });
 }
 
+/// True when [edited] shows the same description that was loaded.
+///
+/// Link markers (`!!!!`) do not count as a change. An unchanged edit must not
+/// rewrite the description file or the description map.
+bool descriptionTextUnchanged(String loaded, String edited) {
+  return descriptionTextForEditing(loaded) == descriptionTextForEditing(edited);
+}
+
 /// Text stored in the description file. Each web address gets the `!!!!` marker.
 String descriptionTextForStorage(String text) {
   return text.replaceAllMapped(descriptionLinkPattern, (match) {

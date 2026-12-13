@@ -89,6 +89,29 @@ void main() {
     expect(stats['B']?['Show'], 1);
   });
 
+  test('special and cruiser titles are not lineup orphans', () {
+    final names = ScheduleValidation.standaloneDescriptionNames([
+      _event(band: 'Best Tattoo Contest', type: 'Special Event'),
+      _event(band: 'Fri-Cruiser Welcome Social', type: 'Cruiser Organized'),
+      _event(band: 'Pre-party', type: 'Unofficial Event'),
+      _event(band: 'Acid Bath', type: 'Show'),
+    ]);
+    expect(names, {
+      'best tattoo contest',
+      'fri-cruiser welcome social',
+      'pre-party',
+    });
+    expect(
+      ScheduleValidation.ownsStandaloneDescription('Unofficial Event'),
+      isTrue,
+    );
+    expect(
+      ScheduleValidation.ownsStandaloneDescription('Cruise Organized'),
+      isTrue,
+    );
+    expect(ScheduleValidation.ownsStandaloneDescription('Show'), isFalse);
+  });
+
   test('default event types are always first and complete', () {
     expect(
       ScheduleValidation.withDefaultEventTypes(const ['Listening Party', 'Show']),

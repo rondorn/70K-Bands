@@ -514,6 +514,7 @@ class _PortalScreenState extends State<PortalScreen> {
           workspace: _ws,
           descriptionMapService: widget.descriptionMapService,
           lineupService: widget.lineupService,
+          scheduleService: widget.scheduleService,
           dropboxApi: widget.dropboxApi,
           tab: _descriptionsTab,
           onTabChanged: (DescriptionsTab t) =>

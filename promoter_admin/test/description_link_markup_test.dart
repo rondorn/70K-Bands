@@ -15,6 +15,18 @@ void main() {
     );
   });
 
+  test('unchanged editor text is not a description change', () {
+    const stored = 'See !!!!https://example.com/band today.';
+    expect(
+      descriptionTextUnchanged(stored, descriptionTextForEditing(stored)),
+      isTrue,
+    );
+    expect(
+      descriptionTextUnchanged(stored, 'See https://example.com/other today.'),
+      isFalse,
+    );
+  });
+
   test('an address already marked is not marked twice', () {
     const stored = 'See !!!!https://example.com/band today.';
     expect(descriptionTextForStorage(stored), stored);

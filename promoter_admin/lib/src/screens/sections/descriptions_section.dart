@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:promoter_admin/src/models/festival_workspace.dart';
+import 'package:promoter_admin/src/services/description_link_markup.dart';
 import 'package:promoter_admin/src/services/description_map_service.dart';
 import 'package:promoter_admin/src/services/dropbox_api.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/services/lineup_service.dart';
+import 'package:promoter_admin/src/services/schedule_service.dart';
+import 'package:promoter_admin/src/services/schedule_validation.dart';
 import 'package:promoter_admin/src/theme/app_theme.dart';
 import 'package:promoter_admin/src/widgets/admin_list_filter_field.dart';
 import 'package:promoter_admin/src/widgets/admin_table_cells.dart';
@@ -35,6 +38,7 @@ class _ListRow {
 List<_ListRow> _buildDescriptionListRows({
   required List<DescriptionMapEntry> entries,
   required Set<String> lineupNames,
+  Set<String> eventDescriptionNames = const {},
 }) {
   final byName = <String, DescriptionMapEntry>{};
   for (final e in entries) {
@@ -53,7 +57,15 @@ List<_ListRow> _buildDescriptionListRows({
     final key = e.band.trim().toLowerCase();
     if (key.isEmpty || seen.contains(key)) continue;
     seen.add(key);
-    rows.add(_ListRow(name: e.band.trim(), entry: e, inLineup: false));
+    // Special Event and Cruiser Organized titles are not artists. They stay
+    // "On map" so "not in lineup" remains the signal for a description to delete.
+    rows.add(
+      _ListRow(
+        name: e.band.trim(),
+        entry: e,
+        inLineup: eventDescriptionNames.contains(key),
+      ),
+    );
   }
   rows.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   return rows;
@@ -73,6 +85,7 @@ class DescriptionsSection extends StatefulWidget {
     required this.workspace,
     required this.descriptionMapService,
     required this.lineupService,
+    required this.scheduleService,
     required this.dropboxApi,
     required this.tab,
     required this.onTabChanged,
@@ -88,6 +101,7 @@ class DescriptionsSection extends StatefulWidget {
   final FestivalWorkspace workspace;
   final DescriptionMapService descriptionMapService;
   final LineupService lineupService;
+  final ScheduleService scheduleService;
   final DropboxApi dropboxApi;
   final DescriptionsTab tab;
   final ValueChanged<DescriptionsTab> onTabChanged;
@@ -118,6 +132,7 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
   final _filter = TextEditingController();
   bool _editText = true;
   bool _editLink = false;
+  String _loadedDescriptionText = '';
   bool _loadingText = false;
 
   bool get _canEditMap => widget.workspace.canEditDescriptions;
@@ -252,9 +267,12 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
         }
       } catch (_) {}
 
+      final eventDescriptionNames = await _standaloneEventNames();
+
       final rows = _buildDescriptionListRows(
         entries: entries,
         lineupNames: lineupNames,
+        eventDescriptionNames: eventDescriptionNames,
       );
       final prefill = widget.prefillLabel?.trim();
       if (!mounted) return;
@@ -273,6 +291,7 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
             refreshLineup: refreshLineup,
             entries: entries,
             lineupNames: lineupNames,
+            eventDescriptionNames: eventDescriptionNames,
           ),
         );
       }
@@ -309,9 +328,11 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
       }
     } catch (_) {}
 
+    final eventDescriptionNames = await _standaloneEventNames();
     final rows = _buildDescriptionListRows(
       entries: entries,
       lineupNames: lineupNames,
+      eventDescriptionNames: eventDescriptionNames,
     );
     final prefill = widget.prefillLabel?.trim();
     if (!mounted) return;
@@ -325,14 +346,25 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
     }
   }
 
+  Future<Set<String>> _standaloneEventNames() async {
+    try {
+      final events = await widget.scheduleService.load(widget.workspace);
+      return ScheduleValidation.standaloneDescriptionNames(events);
+    } catch (_) {
+      return {};
+    }
+  }
+
   Future<void> _refreshDescriptionsInBackground({
     required bool refreshMap,
     required bool refreshLineup,
     required List<DescriptionMapEntry> entries,
     required Set<String> lineupNames,
+    required Set<String> eventDescriptionNames,
   }) async {
     var nextEntries = entries;
     var nextNames = lineupNames;
+    var nextEvents = eventDescriptionNames;
     try {
       if (refreshMap) {
         final refreshed = await widget.descriptionMapService
@@ -355,6 +387,7 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
         _rows = _buildDescriptionListRows(
           entries: nextEntries,
           lineupNames: nextNames,
+          eventDescriptionNames: nextEvents,
         );
       });
     } catch (_) {
@@ -368,6 +401,7 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
     _url.clear();
     _editText = true;
     _editLink = false;
+    _loadedDescriptionText = '';
     _loadingText = false;
     if (!keepMessage) {
       _message = null;
@@ -429,6 +463,7 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
       if (!mounted) return;
       setState(() {
         _text.text = text;
+        _loadedDescriptionText = text;
         _loadingText = false;
       });
     } catch (e) {
@@ -582,43 +617,57 @@ class _DescriptionsSectionState extends State<DescriptionsSection> {
       var url = normalizeDropboxUrl(_url.text.trim());
       if (url.isEmpty) url = current?.url.trim() ?? '';
 
+      var changed = false;
       if (_editLink) {
         if (url.isEmpty) {
           throw StateError('Dropbox URL is required.');
         }
-        // Link-only: update map URL and bump cache date. Do not rewrite
-        // description file text.
-        await widget.descriptionMapService.upsertMapEntry(
-          workspace: widget.workspace,
-          labelName: label,
-          url: url,
-          bumpDate: true,
-        );
+        final existingUrl = normalizeDropboxUrl(current?.url.trim() ?? '');
+        if (url != existingUrl) {
+          // Link-only: update map URL and bump cache date. Do not rewrite
+          // description file text.
+          await widget.descriptionMapService.upsertMapEntry(
+            workspace: widget.workspace,
+            labelName: label,
+            url: url,
+            bumpDate: true,
+          );
+          changed = true;
+        }
       } else if (_editText) {
         final text = _text.text;
         if (text.trim().isEmpty) {
           throw StateError('Description text is required.');
         }
-        if (url.isEmpty) {
-          throw StateError('No description URL to update.');
+        if (descriptionTextUnchanged(_loadedDescriptionText, text)) {
+          changed = false;
+        } else {
+          if (url.isEmpty) {
+            throw StateError('No description URL to update.');
+          }
+          changed = await widget.descriptionMapService
+              .updateDescriptionTextInPlace(
+                workspace: widget.workspace,
+                labelName: label,
+                shareUrl: url,
+                text: text,
+              );
         }
-        await widget.descriptionMapService.updateDescriptionTextInPlace(
-          workspace: widget.workspace,
-          labelName: label,
-          shareUrl: url,
-          text: text,
-        );
       }
 
-      await _load();
+      if (changed) {
+        await _load();
+        widget.onTestingDataChanged?.call();
+      }
       setState(() {
         _saving = false;
-        _message = _editLink
+        _message = !changed
+            ? 'No description changes for $label.'
+            : _editLink
             ? 'Updated description link for $label (cache date bumped).'
             : 'Updated description for $label.';
       });
       widget.onTabChanged(DescriptionsTab.list);
-      widget.onTestingDataChanged?.call();
     } catch (e) {
       setState(() {
         _saving = false;

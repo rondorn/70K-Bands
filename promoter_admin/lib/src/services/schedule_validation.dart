@@ -13,6 +13,34 @@ class ScheduleValidation {
   /// Official / fan non-performance events: title lives in Band column; Notes unused.
   static const nonBandEventTypes = {'Special Event', 'Unofficial Event'};
 
+  /// Event titles that have their own description files. In the editor,
+  /// Cruise Organized events are the Unofficial Event type; some festivals
+  /// also store the type as Cruiser Organized. These are not artist lineup
+  /// rows, so a missing lineup match is not a reason to delete them.
+  static bool ownsStandaloneDescription(String type) {
+    final t = type.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    return t == 'special event' ||
+        t == 'special events' ||
+        t == 'unofficial event' ||
+        t == 'unofficial events' ||
+        t == 'cruiser organized' ||
+        t == 'cruiser organised' ||
+        t == 'cruise organized' ||
+        t == 'cruise organised';
+  }
+
+  /// Lowercased schedule names (Band column) for [ownsStandaloneDescription].
+  static Set<String> standaloneDescriptionNames(Iterable<ScheduleEvent> events) {
+    final names = <String>{};
+    for (final event in events) {
+      if (!ownsStandaloneDescription(event.type)) continue;
+      final name = event.band.trim().toLowerCase();
+      if (name.isEmpty) continue;
+      names.add(name);
+    }
+    return names;
+  }
+
   /// Always available in schedule entry for every festival.
   static const defaultEventTypes = [
     'Show',

@@ -283,10 +283,12 @@ class DescriptionMapService {
 
   /// Update text at an existing share URL.
   ///
-  /// When [text] differs from the file on Dropbox, overwrites the description
-  /// file and bumps that band's cache [Date] in the description map only
-  /// (pointer files are untouched) via [nextCacheDate].
-  Future<void> updateDescriptionTextInPlace({
+  /// Returns false when [text] shows the same description already stored.
+  /// In that case the description file and the description map are left
+  /// untouched. When the text differs, overwrites the description file and
+  /// bumps that band's cache [Date] in the description map only (pointer
+  /// files are untouched) via [nextCacheDate].
+  Future<bool> updateDescriptionTextInPlace({
     required FestivalWorkspace workspace,
     required String labelName,
     required String shareUrl,
@@ -309,10 +311,10 @@ class DescriptionMapService {
       url,
       mapDate: previousDate,
     );
-    final stored = descriptionTextForStorage(text);
-    if (previousText == stored) {
-      return;
+    if (descriptionTextUnchanged(previousText, text)) {
+      return false;
     }
+    final stored = descriptionTextForStorage(text);
     if (LocalContentStore.isLocalLocator(url)) {
       await LocalContentStore.writeText(url, stored);
     } else {
@@ -328,6 +330,7 @@ class DescriptionMapService {
     );
     await putCachedUrlText(descriptionTextCacheKey(url, newDate), stored);
     await invalidateCachedUrlText(url);
+    return true;
   }
 
   /// Insert or replace a map row (URL link). Bumps Date when [bumpDate] is true.

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:promoter_admin/src/models/festival_workspace.dart';
 import 'package:promoter_admin/src/services/band_discover_service.dart';
 import 'package:promoter_admin/src/services/day_date_alignment.dart';
+import 'package:promoter_admin/src/services/description_link_markup.dart';
 import 'package:promoter_admin/src/services/description_map_service.dart';
 import 'package:promoter_admin/src/services/dropbox_api.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
@@ -92,6 +93,7 @@ class _BandsSectionState extends State<BandsSection> {
   final _noteworthy = TextEditingController();
   final _priorYears = TextEditingController();
   final _description = TextEditingController();
+  String _loadedDescriptionText = '';
   final _filter = TextEditingController();
 
   /// One or more Day dropdown values (empty string = unset). Duplicates disallowed.
@@ -257,6 +259,7 @@ class _BandsSectionState extends State<BandsSection> {
     _priorYears.clear();
     _daySelections = [DropdownOptions.empty];
     _description.clear();
+    _loadedDescriptionText = '';
     _discoverStatus = null;
     _discoverWarnings = null;
     _discoverPickListUrl = null;
@@ -329,6 +332,7 @@ class _BandsSectionState extends State<BandsSection> {
     _descriptionEntry = null;
     _loadingDescriptionText = false;
     _descriptionLoadFailed = false;
+    _loadedDescriptionText = '';
     _description.clear();
   }
 
@@ -372,6 +376,7 @@ class _BandsSectionState extends State<BandsSection> {
       if (!mounted || generation != _descriptionLoadGeneration) return;
       setState(() {
         _description.text = text;
+        _loadedDescriptionText = text;
         _loadingDescriptionText = false;
       });
     } catch (e) {
@@ -432,16 +437,21 @@ class _BandsSectionState extends State<BandsSection> {
       if (text.trim().isEmpty) {
         throw StateError('Description text is required.');
       }
+      if (descriptionTextUnchanged(_loadedDescriptionText, text)) {
+        return (note: null, handoffLink: null);
+      }
       final url = _descriptionEntry!.url.trim();
       if (url.isEmpty) {
         throw StateError('No description URL to update.');
       }
-      await widget.descriptionMapService.updateDescriptionTextInPlace(
-        workspace: widget.workspace,
-        labelName: name,
-        shareUrl: url,
-        text: text,
-      );
+      final wrote = await widget.descriptionMapService
+          .updateDescriptionTextInPlace(
+            workspace: widget.workspace,
+            labelName: name,
+            shareUrl: url,
+            text: text,
+          );
+      if (!wrote) return (note: null, handoffLink: null);
       return (note: ' Description updated.', handoffLink: null);
     }
 
