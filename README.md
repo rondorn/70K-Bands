@@ -14,6 +14,8 @@ The suite was originally developed to power the 70K Bands application for the 70
 
 The unofficial companion application for the 70,000 Tons of Metal cruise.
 
+The promoter publishes an open feed of the artists, and of the performance schedule once that schedule is public. Any developer can use it. In practice, 70K Bands is the only app using that feed today that I am aware of. Another festival could follow the same pattern so the festival and the app stay separate while the lineup and schedule stay easy to keep current and accurate.
+
 Features include:
 
 - Band discovery
@@ -27,7 +29,15 @@ Features include:
 
 The unofficial companion application for Maryland Deathfest.
 
-Built on the same Open Metal Fest Suite platform while providing festival-specific content and configuration.
+Volunteers keep the lineup and schedule up to date. Built on the same Open Metal Fest Suite platform while providing festival-specific content and configuration.
+
+### MMF Bands
+
+The unofficial companion application for Milwaukee Metal Fest, and the newest of the three.
+
+For this first year, the project's lead developer is keeping the lineup and schedule up to date. In a second year, volunteers or the promoter may take that on. That has not been agreed. Built on the same Open Metal Fest Suite platform while providing festival-specific content and configuration.
+
+No more unofficial apps are planned. These three cover three major festivals. A new festival app is released only when the promoter, or dedicated volunteers, will keep its lineup and schedule current.
 
 ---
 
@@ -167,5 +177,7 @@ Applications built using Open Metal Fest Suite are independent community project
 70K Bands is not affiliated with, endorsed by, or operated by the organizers of 70,000 Tons of Metal.
 
 MDF Bands is not affiliated with, endorsed by, or operated by the organizers of Maryland Deathfest.
+
+MMF Bands is not affiliated with, endorsed by, or operated by the organizers of Milwaukee Metal Fest.
 
 Festival names, logos, trademarks, and artwork remain the property of their respective owners.

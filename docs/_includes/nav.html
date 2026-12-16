@@ -1,0 +1,31 @@
+<nav class="omf-nav" aria-label="Main">
+  <a href="{{ '/' | relative_url }}">Home</a>
+  <a href="{{ '/apps/' | relative_url }}">End user apps</a>
+  <a href="{{ '/admin/' | relative_url }}">Promoter admin</a>
+</nav>
+
+<style>
+  .omf-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    margin: 0 0 1.5rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid #3a3a3a;
+  }
+  .omf-nav a {
+    font-weight: 600;
+  }
+  .omf-placeholder {
+    margin: 1rem 0 1.5rem;
+    padding: 1.25rem;
+    border: 1px dashed #555;
+    border-radius: 6px;
+    background: #1a1a1a;
+    color: #c9c9c9;
+  }
+  .omf-placeholder strong {
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+</style>

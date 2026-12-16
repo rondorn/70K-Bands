@@ -1,0 +1,23 @@
+// Breakpoints
+$large-breakpoint: 64em !default;
+$medium-breakpoint: 42em !default;
+
+// App palette: black screens, white type, gray secondary text, green accent.
+$header-heading-color: #fff !default;
+$header-bg-color: #000 !default;
+$header-bg-color-secondary: #000 !default;
+
+// Text
+$section-headings-color: #fff !default;
+$body-text-color: #fff !default;
+$body-link-color: #33cc33 !default;
+$blockquote-text-color: #797d7f !default;
+
+// Code
+$code-bg-color: #1a1a1a !default;
+$code-text-color: #e8e8e8 !default;
+
+// Borders
+$border-color: #3a3a3a !default;
+$table-border-color: #3a3a3a !default;
+$hr-border-color: #3a3a3a !default;

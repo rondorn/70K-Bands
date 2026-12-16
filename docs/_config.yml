@@ -1,0 +1,15 @@
+title: Open Metal Fest Suite
+description: Free apps and tools for metal festivals.
+exclude:
+  - .sass-cache/
+  - .jekyll-cache/
+  - gemfiles/
+  - Gemfile
+  - Gemfile.lock
+  - node_modules/
+  - vendor/bundle/
+  - vendor/cache/
+  - vendor/gems/
+  - vendor/ruby/
+  - .gems/
+  - assets/images/admin-full/
