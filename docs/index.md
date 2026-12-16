@@ -4,18 +4,60 @@ title: Open Metal Fest Suite
 logo: true
 ---
 
-## For attendees
+<p class="omf-lead">Free, open-source festival apps. Built by metalheads, for metalheads.</p>
 
-Each festival has its own app: the lineup, band details, a personal schedule, and reminders. You open the app for that festival. There is no fee, and there is no general app where you pick a festival out of a long list.
+For over a decade, we've been helping metal fans discover bands, plan their festival schedules, and make sure they don't miss the performances they came to see.
 
-[End user apps]({{ '/apps/' | relative_url }}) — 70K Bands, MDF Bands, and MMF Bands.
+Today, the Open Metal Fest Suite supports three major metal festivals through dedicated iOS and Android apps, along with a complete set of administrative tools for festival organizers and volunteers.
 
-## For promoters
+Free to use. No advertising. No subscriptions. No account required for attendees.
 
-The admin app is where a festival keeps the lineup, descriptions, and schedule up to date. Volunteers can still use it. The hope going forward is that the festival's own promoters run it themselves. There is no fee for the admin app.
+<p class="omf-actions">
+  <a class="btn" href="{{ '/apps/' | relative_url }}">Find your festival</a>
+  <a class="btn" href="{{ '/promoters/' | relative_url }}">Bring Open Metal Fest to your festival</a>
+</p>
 
-No more unofficial apps are planned. The three apps already released cover three major festivals. A new app is released only when that festival's promoter, or dedicated volunteers, will keep the lineup and schedule current.
+<div class="omf-shots">
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/schedule-stages.png' | relative_url }}" alt="A day schedule laid out by stage">
+    <figcaption>Schedule by stage</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/band-list.png' | relative_url }}" alt="A band list with must, might, and won't rankings">
+    <figcaption>Lineup</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/band-detail.png' | relative_url }}" alt="A band page with a description, links, and a ranking">
+    <figcaption>Band details</figcaption>
+  </figure>
+</div>
 
-[Promoter overview]({{ '/promoters/' | relative_url }}) — what the project is, what it costs, and how a festival can take part.
+## In use
 
-Festivals that want to talk about using this can write to ron_dorn_1@yahoo.com.
+<ul class="omf-stats">
+  <li><strong>10+</strong><span>Years of development</span></li>
+  <li><strong>3</strong><span>Supported festivals</span></li>
+  <li><strong>2,014</strong><span>70K Bands users during the 2026 cruise reporting period</span></li>
+  <li><strong>1,016</strong><span>MDF Bands users during the 2026 festival reporting period</span></li>
+</ul>
+
+Those user counts are people who used the app during the festival reporting period, a rolling window around the event. They are not a count of everyone who launched the app on the festival grounds.
+
+[70K Bands]({{ '/apps/70k-bands/' | relative_url }}), [MDF Bands]({{ '/apps/mdf-bands/' | relative_url }}), and [MMF Bands]({{ '/apps/mmf-bands/' | relative_url }}).
+
+## In the press
+
+- [Decibel Magazine: Ron Dorn plays metal and helps your metal fest experience](https://www.decibelmagazine.com/2026/12/10/its-a-literal-world-in-a-world-as-absolute-darkness-ron-dorn-plays-metal-and-helps-your-metal-fest-experience/)
+- [Metal-Rules: MMF Bands launches a free fan-created app for Milwaukee Metal Fest 2027](https://www.metal-rules.com/2026/11/28/your-unofficial-guide-to-milwaukee-metal-fest-2027-mmf-bands-launches-free-fan-created-mobile-app-to-enhance-metalhead-experience/)
+
+## For festival organizers
+
+Festival organizers and dedicated volunteers can manage their festival's information through the Open Metal Fest Admin Suite.
+
+Interested in bringing Open Metal Fest to your festival?
+
+We welcome inquiries from festival organizers and dedicated volunteer teams. To ensure each festival receives reliable, ongoing support, new festivals must have someone committed to maintaining their lineup, schedule, and festival information. We handle the software development, publishing, and technical support.
+
+[Festival organizers]({{ '/promoters/' | relative_url }}) — what the project is, what it costs, and how a festival can take part.
+
+**Contact:** [ron_dorn_1@yahoo.com](mailto:ron_dorn_1@yahoo.com)

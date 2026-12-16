@@ -20,16 +20,16 @@ Someone who releases or maintains the festival apps will usually give you either
 
 | Platform    | Where to get it                                                                                                                    |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **Mac**     | [GitHub Releases](https://github.com/rondorn/70K-Bands/releases) → **omf-admin-macos** release → download the zip under **Assets** |
-| **Windows** | Same [Releases](https://github.com/rondorn/70K-Bands/releases) page → **omf-admin-windows** release → download the zip             |
-| **iPad**    | **App Store** — search for **Open Metal Fest Admin**                                                                               |
+| **Mac**     | [omf-admin-macos](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-macos) → download the zip under **Assets** |
+| **Windows** | [omf-admin-windows](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-windows) → download the zip under **Assets** |
+| **iPad**    | [Open Metal Fest Admin on the App Store](https://apps.apple.com/app/id6789985931) |
 
 
 **Mac:** Unzip, drag **Open Metal Fest Admin** into **Applications**, then open it. The first time, macOS may ask to confirm a download from the internet — choose **Open**.
 
 **Windows:** Unzip and run the main `.exe` **from inside that folder** (keep the other files next to it). If SmartScreen warns you, choose **More info** → **Run anyway** when you trust the download.
 
-**iPad:** Install from the App Store like any other app.
+**iPad:** Install [Open Metal Fest Admin](https://apps.apple.com/app/id6789985931) from the App Store.
 
 You do **not** need to install anything else. After the app opens, continue with [Getting started](#getting-started) (Connect Dropbox, then join with a setup link or enter Testing/Production links).
 

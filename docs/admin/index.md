@@ -1,10 +1,10 @@
 ---
 layout: default
-title: Promoter admin
+title: Admin Suite
 permalink: /admin/
 ---
 
-**Open Metal Fest Admin** is the app a festival's promoters use to keep the attendee apps up to date. Volunteers can still use it.
+**Open Metal Fest Admin** is the app a festival's promoters use to keep the attendee apps up to date. Festival organizers and dedicated volunteers can manage their festival's information here.
 
 You edit the lineup, band descriptions, and the schedule here. When that work is ready, someone who is allowed to publish sends it out so attendees see it. You sign in with your own Dropbox account. There is no shared festival password.
 
@@ -48,10 +48,11 @@ These screens are the admin app opened for Maryland Deathfest. The same app is u
 
 ## Get the admin app
 
-- **Mac and Windows:** [GitHub Releases](https://github.com/rondorn/70K-Bands/releases). Mac builds are under **omf-admin-macos**. Windows builds are under **omf-admin-windows**.
-- **iPad:** App Store. Search for **Open Metal Fest Admin**. A direct store link will be added.
+- **Mac:** [omf-admin-macos](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-macos) on GitHub Releases. Download the zip under Assets.
+- **Windows:** [omf-admin-windows](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-windows) on GitHub Releases. Download the zip under Assets.
+- **iPad:** [Open Metal Fest Admin on the App Store](https://apps.apple.com/app/id6789985931).
 
 ## Guides
 
 - [Admin user guide]({{ '/admin/guide/' | relative_url }}) — day-to-day help for staff and volunteers (artists, descriptions, schedule, publish).
-- [Promoter overview]({{ '/promoters/' | relative_url }}) — what the project is, what it costs, and how a festival can take part.
+- [Festival organizers]({{ '/promoters/' | relative_url }}) — what the project is, what it costs, and how a festival can take part.

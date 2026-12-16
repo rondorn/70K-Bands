@@ -125,6 +125,20 @@ a {
   }
 }
 
+.page-header.has-logo {
+  @include large {
+    padding: 1.25rem 2rem 1rem;
+  }
+
+  @include medium {
+    padding: 1rem 1.5rem 0.75rem;
+  }
+
+  @include small {
+    padding: 0.75rem 1rem 0.5rem;
+  }
+}
+
 .project-name {
   margin-top: 0;
   margin-bottom: 0.1rem;
@@ -147,6 +161,76 @@ a {
   width: min(100%, 28rem);
   height: auto;
   margin: 0 auto 1.5rem;
+}
+
+.page-header.has-logo .site-logo {
+  width: auto;
+  max-width: min(100%, 36rem);
+  max-height: 11rem;
+  margin: 0 auto 0.6rem;
+  object-fit: contain;
+}
+
+.page-header.has-logo .btn {
+  margin-bottom: 0;
+
+  @include large {
+    padding: 0.45rem 0.9rem;
+  }
+
+  @include small {
+    display: inline-block;
+    width: auto;
+  }
+}
+
+.omf-lead {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 0 0 1rem;
+}
+
+.omf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1.5rem 0 2rem;
+}
+
+.omf-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2rem;
+}
+
+.omf-stats li {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  background: #111;
+}
+
+.omf-stats strong {
+  display: block;
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+.omf-stats span {
+  display: block;
+  margin-top: 0.35rem;
+  color: #c9c9c9;
+  font-size: 0.95rem;
+}
+
+@include small {
+  .omf-stats {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .project-heading {
@@ -622,6 +706,9 @@ button.omf-zoom {
   font-weight: bold;
 }
 
-.site-footer-credits {
-  color: $blockquote-text-color;
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.35rem;
 }

@@ -1,6 +1,6 @@
 ---
 layout: default
-title: End user apps
+title: Festival Apps
 permalink: /apps/
 ---
 

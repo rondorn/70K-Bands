@@ -177,7 +177,7 @@ There is also a practical reason for this approach.
 
 We do not intend to add every festival we can find simply to make the list of supported festivals larger.
 
-No more unofficial apps are planned. The three apps already released cover three major festivals: 70K Bands, MDF Bands, and MMF Bands. A new festival app will be released only when the promoter, or a dedicated group of volunteers, is ready to keep that festival's lineup and schedule current.
+The three apps already released cover three major festivals: 70K Bands, MDF Bands, and MMF Bands. We welcome inquiries from festival organizers and dedicated volunteer teams. To ensure each festival receives reliable, ongoing support, a new festival needs someone committed to maintaining its lineup, schedule, and festival information. We handle the software development, publishing, and technical support.
 
 That is an important part of what an Open Metal Fest app is intended to represent: if an attendee downloads one, they should be able to trust that it is actively maintained and useful for that festival.
 
@@ -205,7 +205,7 @@ These statistics are intended to provide another view of attendee interest, not 
 
 ## Existing Open Metal Fest Projects
 
-All three apps are unofficial. None of them is run by the festival. What differs is who keeps the lineup and schedule current. No more unofficial apps are planned. A new festival needs its promoter, or dedicated volunteers, involved before another app is released.
+All three apps are unofficial. None of them is run by the festival. What differs is who keeps the lineup and schedule current. A new festival needs its promoter, or dedicated volunteers, committed to keeping that information current.
 
 ### 70K Bands
 
@@ -285,12 +285,12 @@ The normal model is for festivals to work with the Open Metal Fest maintainers. 
 
 Keeping the project open source ensures that the software remains available to the community and that festivals are not locked into a proprietary platform simply because they chose to use Open Metal Fest.
 
-## Interested in Using It for Your Festival?
+## Interested in bringing Open Metal Fest to your festival?
 
 If your festival has multiple stages, overlapping performances, or a large lineup and does not currently have a dedicated festival app, I would be happy to discuss whether the Open Metal Fest Suite would be a good fit.
 
-No more unofficial apps are planned. A new app is released only when the promoter, or a dedicated group of volunteers, will keep the lineup and schedule current. The festival does not have to build or publish the software.
+We welcome inquiries from festival organizers and dedicated volunteer teams. To ensure each festival receives reliable, ongoing support, new festivals must have someone committed to maintaining their lineup, schedule, and festival information. We handle the software development, publishing, and technical support. The festival does not have to build or publish the software.
 
 We can start with something as simple as discussing how your lineup and schedule are currently maintained and determine whether the Suite would be useful for your attendees.
 
-**Contact:** ron_dorn_1@yahoo.com
+**Contact:** [ron_dorn_1@yahoo.com](mailto:ron_dorn_1@yahoo.com)

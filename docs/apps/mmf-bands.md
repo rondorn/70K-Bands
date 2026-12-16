@@ -9,7 +9,7 @@ icon: /assets/images/apps/mmf-bands.png
 
 ## The festival
 
-Milwaukee Metal Fest is a metal festival in Milwaukee. The lineup is spread across more than one stage.
+Milwaukee Metal Fest is a metal festival held in Milwaukee. The lineup is spread across more than one stage, and sets overlap, so the useful plan is which bands to see and which stage they are on.
 
 Festival names and artwork belong to their owners.
 
