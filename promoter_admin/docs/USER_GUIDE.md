@@ -64,7 +64,22 @@ When a newer version is available, update the same way you installed (Releases z
 
 **Shared files (intentional):** Some festivals (for example when an automated feed writes the lineup) point Testing **artists** at the same Dropbox file as Production. That is allowed: edits are live, and Publish skips copying artists. **Description map** may be shared or separate. **Schedule** is usually a separate Testing file that you copy on Publish (see [Publish](#publish-testing--what-fans-see)). Shared schedule feeds may be supported later; **for now** the app still requires separate Testing and Production schedule files. Festival owners can switch share/separate for artists and description map under Settings → **Data files** → **Testing vs Production files**.
 
-Before anyone Publishes, open the **festival (fan) app**, turn on **Advanced → Testing**, and confirm the lineup, descriptions, and schedule look right. That preview is how you use Testing as a safety net.
+Before you Publish, read the preview on the **Publish** screen. That is the check. You do not need to open the fan app first.
+
+### Confidential testing files (promoters)
+
+Use this when you need to enter bands or the schedule **before** they are announced, and you do not want volunteers or the fan app to see that work yet.
+
+If you can edit the Testing link, Settings → **Data files** has a checkbox **Confidential testing files**. Check it, then **Save configuration**. You need to be connected to Dropbox. The box is only on your own festival setup. It is not included when you send a setup link to helpers, so volunteers keep working on the normal Testing files.
+
+While the box is on:
+
+- Your edits to artists, the schedule, and descriptions stay in a private copy.
+- The first time, that copy starts as a copy of today’s Testing data. After that, your private work is kept.
+- Volunteers, and anyone using **Advanced → Testing** in the fan app, still see the normal Testing data. They do not see your private edits.
+- When you **Publish**, those private edits go to Testing **and** Production at the same time. After that, volunteers and fans can see them. Most attendees still see Production.
+
+Settings tells you when you are editing the private copies. If you do not see the checkbox, you are on the normal Testing files — that is expected for volunteers.
 
 **Who can see Testing in the fan app?** By default, Advanced → Testing can expose Testing data to anyone who finds that switch. For a volunteer-run festival that only works from **already public** info, that is usually fine. If a promoter wants to enter data **before** bands are announced and is concerned that Advanced could be a back door into unannounced lineup info, that can be locked down easily: set access rights so the fan app **cannot see Testing data at all**. Ask your festival contact / app maintainer if you need that tightened.
 
@@ -109,7 +124,7 @@ Otherwise you’ll mainly use Settings once:
 - **Reports folder** — optional Dropbox folder where HTML stats reports are stored (see [Stats reports](#stats-reports)). Only people with access to this folder see **Reports** in the sidebar.  
 - **Alert folder** — only if your festival uses push announcements (optional). **Create alert folder on Dropbox** appears when you’re connected and the field is empty.  
 - **Festival logo** — optional image URL; a preview appears as you paste the link. Used on exported running-order pages. Dropbox links you paste with `dl=0` are shown and saved as `raw=1` automatically.  
-- **Data files** — read-only list of the artists, schedule, and description map URLs the app is using. Festival owners with Testing-link write access also see **Testing vs Production files** controls (share or separate artists / description map) and **Add new year…**.  
+- **Data files** — the artists, schedule, and description files the app is using. Festival owners also see **Confidential testing files** (private working copies — see [Confidential testing files](#confidential-testing-files-promoters)), **Testing vs Production files** (share or separate artists / descriptions), and **Add new year…**. Volunteers do not see the confidential checkbox.  
 - **File access** — what you can edit (Artists, Schedule, Descriptions) and whether **Reports** is shown. Use **Refresh file access** if rights were just shared and buttons still look locked. Uncheck a row if detection is wrong or you don’t use that area. **Reports** is based on write access to the reports folder.  
 - **Folder access** — (festival owners) invite collaborators by email to specific Dropbox folders (artists, schedule, descriptions, alerts, reports, or master pointer files).  
 - **Lineup options** — **Use city/state fields** for festivals that track local artist location.  
@@ -201,7 +216,8 @@ Scroll to the **bottom** of the add/edit form — after **Day**, before **Save**
 
 **When you save**
 
-- If Settings → **File access** shows **write** on **Descriptions**, a new or changed blurb is saved for fans automatically (same text as on the **Descriptions** screen).
+- If Settings → **File access** shows **write** on **Descriptions**, a **new or changed** blurb is saved automatically (same text as on the **Descriptions** screen). Fans pick it up after Publish, the same as other Testing changes.
+- If you open a description and save **without changing the words**, nothing is written for that description. The rest of the artist form can still save.
 - If you **don’t** have Descriptions write access:
   - **Add description** still works for a **new** blurb — the app saves the file and shows a **Copy URL** link to send to whoever maintains the description list.
   - Changing an **existing** description needs Descriptions write access. Uncheck **Description** before saving if you only need to update the artist row.
@@ -273,9 +289,21 @@ The report opens inside the app. Reports are read-only here — updating stats i
 
 **Nav:** DESCRIPTIONS → **Descriptions**
 
-This screen lists **every artist** and whether they already have a fan-facing blurb. Use it when you want to scan the whole festival at once, or when you need **Attach Link** / **Delete** / **Import from Dropbox folder** (those aren’t on the artist form).
+This screen lists **every artist** and whether they already have a fan-facing blurb. It also lists descriptions for schedule events that are not bands (see below). Use it when you want to scan the whole festival at once, or when you need **Attach Link** / **Delete** / **Import from Dropbox folder** (those aren’t on the artist form).
 
-You can write or change the same blurbs **on the artist add/edit form** instead (see [Descriptions while you add or edit a band](#descriptions-while-you-add-or-edit-a-band)). Pick whichever screen fits your task.
+You can write or change the same blurbs **on the artist add/edit form** instead (see [Descriptions while you add or edit a band](#descriptions-while-you-add-or-edit-a-band)). Event descriptions are edited on **Schedule** as well. Pick whichever screen fits your task.
+
+**Status on each row**
+
+- **On map** — this write-up is in use. That includes bands, and also Special Events, Unofficial Events, and Cruiser / Cruise Organized events. Those events have their own description, under the event title, even though they are not bands on the lineup.
+- **On map (not in lineup)** — this write-up does not match a current band or one of those events. That is the hint that it may be safe to delete.
+- No description yet — **Create Description**.
+
+**Saving an existing description**
+
+- Change the words and save: the write-up is updated.
+- Save again with the **same** words: nothing is changed. The app says there were no description changes.
+- Change the Dropbox link and save: the band points at the new file. Saving the same link does not change anything.
 
 **When this list is handy**
 
@@ -338,13 +366,15 @@ If validation complains but you’re sure the times are right, you can skip the 
 
 These are **not** tied to a lineup band:
 
-- Enter an **Event title** (this is the name fans see on the schedule)  
+- Enter an **Event title** (this is the name fans see on the schedule, and the name of its description)  
 - Pick **Event Type** (Special Event or Unofficial Event)  
 - Optional **Image URL** — paste a Dropbox or web image link; a **preview** appears below the field so you can confirm it looks right. Dropbox `dl=0` links are shown and saved as `raw=1`.  
-- Optional **Description** — only if you have description-map write access; otherwise skip it or add a note elsewhere  
+- **Description** — shown for these events (and for Cruiser / Cruise Organized). Opening the event loads the current write-up. It is saved only when you change the words. Saving the same words leaves the description as it was. A new write-up is created the first time you add one. Changing an existing one needs Descriptions write access, same as on Artists.  
 - Then venue, **Day**, start/end (or length), and optional **Notes** as usual  
 - **Special Event** = official non-band programming  
-- **Unofficial Event** = fan meetups and similar
+- **Unofficial Event** = fan meetups and similar (some festivals call this Cruiser Organized or Cruise Organized)
+
+On the Descriptions list these show as **On map**, not **On map (not in lineup)**. They belong to the event, not to a band.
 
 ### View, Stats, and Preview
 
@@ -451,6 +481,8 @@ If you’ve configured a **Festival logo** under Settings, it appears automatica
 
 Publish copies selected **Testing** Dropbox files into their **Production** counterparts so most attendees see your latest work. Until you Publish, fans keep the previous Production version — Testing is your staging area (see [Testing vs Production](#testing-vs-production-the-one-idea-to-learn)).
 
+With **Confidential testing files** on, your day-to-day edits stay private. Publish sends them to Testing **and** Production together. The button reads **Publish to Testing and Production**. Volunteers and the fan app do not see that work until you publish. See [Confidential testing files](#confidential-testing-files-promoters).
+
 Only people with edit rights on Artists, Schedule, and/or Descriptions can publish. Each run only touches the data types you’re allowed to edit.
 
 **When to Publish:** Publish whenever you are ready to **release your Testing data for public use** — when the artists, schedule, or descriptions you have saved and checked in Testing should become what most fans see in Production. You do not need everything done at once; many festivals publish in stages (bands as they are announced, descriptions when ready, schedule when it is finalized).
@@ -462,14 +494,16 @@ Publish replaces whole CSV files on Dropbox **in place** (share links stay the s
 
 | Data                | What happens                                                                                   |
 | ------------------- | ---------------------------------------------------------------------------------------------- |
-| **Artists**         | Testing lineup CSV → Production lineup file                                                    |
-| **Schedule**        | Testing schedule CSV → Production schedule file                                                |
-| **Description map** | Testing map CSV → Production map file (the index that links each band to its description file) |
+| **Artists**         | Testing lineup → Production lineup                                                             |
+| **Schedule**        | Testing schedule → Production schedule                                                         |
+| **Description map** | Testing description list → Production description list (which write-up belongs to each band or event) |
+
+With **Confidential testing files** on, Publish uses your private copies, and it also updates the normal Testing files so volunteers see the same thing.
 
 
 The Publish preview shows row counts and, when something really changed, **What will change in Production** (adds, removes, edits). Trust that list and the header badge — counts can match when rows were edited in place.
 
-Publish does **not** re-upload individual band **description text** (`.txt` files). Those go to Dropbox when you save the description in Artists or Descriptions.
+Publish does **not** rewrite each band or event write-up. Those are saved when you change the words on Artists, Descriptions, or Schedule.
 
 ### What does *not* get copied?
 
@@ -534,10 +568,9 @@ The orange **Ready to publish** badge means Testing has changes that are not pub
 
 ### Before you confirm
 
-1. Check Testing in the **fan app** (Advanced → Testing).
-2. Open **Publish** and read the preview and **What will change in Production**.
-3. Note **bands that will be announced** (additions and removals). Uncheck **Additions** or **Removals** to keep that whole group out of the push.
-4. Confirm only when sure — attendees may see or receive changes quickly; recovery is possible but not instant.
+1. Open **Publish** and read the preview and **What will change in Production**. The confirm step asks you to review that preview. You do not need to check the fan app first.
+2. Note **bands that will be announced** (additions and removals). Uncheck **Additions** or **Removals** to keep that whole group out of the push.
+3. Confirm only when sure — attendees may see or receive changes quickly; recovery is possible but not instant. With confidential testing on, volunteers see the new Testing data after you publish.
 
 ### When lineup changes notify fans
 
@@ -567,7 +600,7 @@ Use this only when you’ve been asked to, and only for messages that are **dire
 2. Add or edit **Artists** — include descriptions at the bottom of the form when you’re ready, or use **Descriptions** for list-based work.
 3. Enter **Schedule**.
 4. Use **Preview** (or export HTML) to check the running order before publishing.
-5. Preview in the fan app under Testing.
+5. If you can publish, read the **Publish** preview before anything goes live. The fan app’s Testing view shows the normal Testing data. It does not show a promoter’s private edits until they are published.
 6. Don’t touch Settings unless asked.
 
 **People who Publish / send alerts**
@@ -591,7 +624,9 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 | No Schedule **Entry**                                       | You can view only — need schedule edit rights.                                                                                                                                                                                                                                                                               |
 | No **Publish**                                              | Need edit rights on at least Artists, Schedule, or Descriptions.                                                                                                                                                                                                                                                             |
 | **Nothing to publish** / green **Production is up to date** | Testing matches Production — make and save changes in Testing first, or wait for **…still saving…** to finish.                                                                                                                                                                                                               |
-| Orange **Ready to publish** badge                           | You have unpublished Testing changes — open **Publish** and review **What will change in Production** before confirming.                                                                                                                                                                                                     |
+| Orange **Ready to publish** badge                           | You have unpublished Testing changes — open **Publish** and review **What will change in Production** before confirming. With **Confidential testing files** on, Publish also updates the Testing copy volunteers see.                                                                                                       |
+| Fan app **Testing** doesn’t show my latest edits            | **Confidential testing files** is on. Your edits stay private until you **Publish**. Then Testing and Production are updated together. Volunteers keep seeing the older Testing data until then.                                                                                                                              |
+| Saved a description and nothing changed                     | The words were the same. Saving an artist, a description, or a schedule event does not rewrite the write-up unless the text (or the description link) actually changed.                                                                                                                                                      |
 | Can’t change an **existing** description on Artists         | Need **write** on **Descriptions** in Settings → **File access**. For a **new** blurb, **Add description** still works — copy the URL after save. To save artist-only edits, uncheck **Description** first.                                                                                                                  |
 | No Edit / Attach Link / **Import from Dropbox folder** on Descriptions | Need **write** on **Descriptions** in **File access**, not just **Artists**. **Create Description** and **Add description** still work — copy the URL for whoever maintains the description list.                                                                                                                            |
 | Export vs official schedule                                 | Promoters may publish exports as the official running order. Don’t circulate one that competes with an existing official PDF or web schedule.                                                                                                                                                                                |
@@ -619,6 +654,7 @@ Coordinate once with whoever ships the apps:
 - [ ] If volunteers should send freeform alerts: turn that on with the app maintainer  
 - [ ] **Folder access** (Settings) used to invite editors to the right Dropbox folders when needed  
 - [ ] If using stats dashboards: **Reports folder** link in Settings and share access for the people who should view them  
+- [ ] If unannounced lineup or schedule work should stay hidden from volunteers and the fan app: the promoter checks **Confidential testing files** under **Data files**. Helpers who join from a setup link stay on normal Testing until that work is published.  
 - [ ] *(Rare)* If the festival will not use Dropbox: see [Appendix: Local File Mode](#appendix-local-file-mode-most-users-can-skip) for folder paths, publishing, and pointer-file rules  
 - [ ] If the **main pointer file URL** ever changes: release a **new version of the festival app** and get users onto it — existing installs cannot change pointer location on their own
 
