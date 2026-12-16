@@ -1,0 +1,46 @@
+---
+layout: default
+title: MMF Bands
+permalink: /apps/mmf-bands/
+icon: /assets/images/apps/mmf-bands.png
+---
+
+**MMF Bands** is the unofficial attendee app for **Milwaukee Metal Fest**.
+
+## The festival
+
+Milwaukee Metal Fest is a metal festival in Milwaukee. The lineup is spread across more than one stage.
+
+Festival names and artwork belong to their owners.
+
+## The app at this festival
+
+MMF Bands has been on the App Store since September 2026. It is new, and the current listing is for Milwaukee Metal Fest 2027. That festival has not taken place yet.
+
+Hundreds of people have already launched the app.
+
+Attendees will use it to research the lineup, rank bands, and follow set times. For this first year, the project's lead developer is keeping the lineup and schedule up to date. In a second year, volunteers or the promoter may take that on. That has not been agreed.
+
+## About
+
+<ul class="omf-about">
+  <li>
+    <img src="{{ '/assets/images/about/ron-dorn.jpg' | relative_url }}" alt="" width="640" height="640">
+    <div>
+      <strong>Ron Dorn</strong>
+      <span>Lead developer and creator</span>
+    </div>
+  </li>
+  <li>
+    <img src="{{ '/assets/images/about/robert-jan-de-vries.jpg' | relative_url }}" alt="" width="633" height="640">
+    <div>
+      <strong>Robert Jan de Vries</strong>
+      <span>UI Designer</span>
+    </div>
+  </li>
+</ul>
+
+## Get the app
+
+- **iPhone / iPad:** [MMF Bands on the App Store](https://apps.apple.com/app/id6779714874)
+- **Android:** [MMF Bands on Google Play](https://play.google.com/store/apps/details?id=com.rdorn.mmfbands)

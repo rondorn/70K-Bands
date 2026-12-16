@@ -1,5 +1,7 @@
 title: Open Metal Fest Suite
 description: Free apps and tools for metal festivals.
+url: "https://rondorn.github.io"
+baseurl: "/70K-Bands"
 exclude:
   - .sass-cache/
   - .jekyll-cache/

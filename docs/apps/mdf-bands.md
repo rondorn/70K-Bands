@@ -1,0 +1,55 @@
+---
+layout: default
+title: MDF Bands
+permalink: /apps/mdf-bands/
+icon: /assets/images/apps/mdf-bands.png
+---
+
+**MDF Bands** is the unofficial attendee app for **Maryland Deathfest**.
+
+## The festival
+
+Maryland Deathfest is a multi-day metal festival. Several stages run at once, so the useful question is which band is on which stage, and when.
+
+Festival names and artwork belong to their owners.
+
+## The app at this festival
+
+MDF Bands has been on the App Store since September 2025. Currently it has only been used for the 2026 festival, though we are continuing with the 2027 festival.
+
+During the 2026 festival, 1,016 people launched the app. The festival did not provide a total attendance number.
+
+Attendees use it to research the lineup, rank bands, and follow the schedule to the right stage. Volunteers keep the lineup and schedule up to date.
+
+The MDF data is currently maintained by volunteer Leah Brumgard.
+
+## About
+
+<ul class="omf-about">
+  <li>
+    <img src="{{ '/assets/images/about/ron-dorn.jpg' | relative_url }}" alt="" width="640" height="640">
+    <div>
+      <strong>Ron Dorn</strong>
+      <span>Lead developer and creator</span>
+    </div>
+  </li>
+  <li>
+    <img src="{{ '/assets/images/about/robert-jan-de-vries.jpg' | relative_url }}" alt="" width="633" height="640">
+    <div>
+      <strong>Robert Jan de Vries</strong>
+      <span>UI Designer</span>
+    </div>
+  </li>
+  <li>
+    <img src="{{ '/assets/images/about/leah-brumgard.jpg' | relative_url }}" alt="" width="640" height="640">
+    <div>
+      <strong>Leah Brumgard</strong>
+      <span>MDF Content Curator</span>
+    </div>
+  </li>
+</ul>
+
+## Get the app
+
+- **iPhone / iPad:** [MDF Bands on the App Store](https://apps.apple.com/app/id6751447808)
+- **Android:** [MDF Bands on Google Play](https://play.google.com/store/apps/details?id=com.rdorn.mdfbands)

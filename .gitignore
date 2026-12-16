@@ -52,4 +52,15 @@ data_maintenance_tools/alert_queue/.venv/
 !README.md
 !**/README.md
 !**/USER_GUIDE.md
+
+# Public site pages. Other Markdown stays ignored.
+!docs/index.md
+!docs/promoters.md
+!docs/admin/
+!docs/admin/**/*.md
+!docs/apps/
+!docs/apps/**/*.md
+
+# Full-size originals. The site uses the PNGs in docs/assets/images/admin/.
+docs/assets/images/admin-full/
 config.yaml
