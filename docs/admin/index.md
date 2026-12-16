@@ -53,7 +53,5 @@ These screens are the admin app opened for Maryland Deathfest. The same app is u
 
 ## Guides
 
-- [Admin user guide](https://github.com/rondorn/70K-Bands/blob/master/promoter_admin/docs/USER_GUIDE.md) — day-to-day help for staff and volunteers (artists, descriptions, schedule, publish).
+- [Admin user guide]({{ '/admin/guide/' | relative_url }}) — day-to-day help for staff and volunteers (artists, descriptions, schedule, publish).
 - [Promoter overview]({{ '/promoters/' | relative_url }}) — what the project is, what it costs, and how a festival can take part.
-
-The day-to-day admin guide is still the copy in the project. It will be readable on this site later.

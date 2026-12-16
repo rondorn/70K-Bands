@@ -1,3 +1,10 @@
+---
+layout: default
+title: Admin user guide
+description: Day-to-day help for staff and volunteers.
+permalink: /admin/guide/
+---
+
 # Open Metal Fest Admin — User Guide
 
 For official festival staff **and unofficial volunteers**.
@@ -108,7 +115,7 @@ You can keep several festivals in the app (for example 70K and MDF) and switch t
 
 **Nav:** CONFIG → **Settings**
 
-![Festival Configuration — Settings](./images/settings.png)
+![Festival Configuration — Settings]({{ '/assets/images/user-guide/settings.png' | relative_url }})
 
 If you joined with a **festival setup link** (import), Settings is usually already filled in — you can **skip this section** and go straight to Artists, Descriptions, or Schedule. Open Settings only when something needs a change (for example Refresh file access, a new festival, or an updated setup link).
 
@@ -163,7 +170,7 @@ If saves suddenly fail or the app says you’re not connected, try **Disconnect*
 
 See the Testing lineup (band, country, genre, day, noteworthy). Use **Refresh** if someone else changed Dropbox data.
 
-![Artists — Testing lineup](./images/artists-list.png)
+![Artists — Testing lineup]({{ '/assets/images/user-guide/artists-list.png' | relative_url }})
 
 ### Add a band
 
@@ -180,7 +187,7 @@ See the Testing lineup (band, country, genre, day, noteworthy). Use **Refresh** 
 
 Saves are applied locally right away, then uploaded to Dropbox in the background. If sync is still running, the header badge may say **…still saving to Testing…** — wait for that to clear before you **Publish** (see [Do I need to Publish?](#do-i-need-to-publish)).
 
-![Add Artist — Discover and fields](./images/artists-add.png)
+![Add Artist — Discover and fields]({{ '/assets/images/user-guide/artists-add.png' | relative_url }})
 
 Discover will not guess when several bands share a name. Pick one in that window, or choose none of them.
 
@@ -321,7 +328,7 @@ You can write or change the same blurbs **on the artist add/edit form** instead 
 
 When you **Edit** here, choose **Edit description text** (rewrite the blurb) or **Edit description link** (point fans at a different Dropbox file). The artist form only edits the text — use this screen to change the link.
 
-![Create Description](./images/descriptions-create.png)
+![Create Description]({{ '/assets/images/user-guide/descriptions-create.png' | relative_url }})
 
 ### Import many descriptions from a Dropbox folder
 
@@ -360,7 +367,7 @@ Pick a **Band Name** from the Testing lineup, then venue, **Day**, start/end (or
 
 If validation complains but you’re sure the times are right, you can skip the check when that option is shown.
 
-![Schedule Entry](./images/schedule-entry.png)
+![Schedule Entry]({{ '/assets/images/user-guide/schedule-entry.png' | relative_url }})
 
 ### Special Events and Unofficial Events
 
@@ -382,7 +389,7 @@ On the Descriptions list these show as **On map**, not **On map (not in lineup)*
 - **Stats** — how many of each event type each artist has  
 - **Preview** — see what the **HTML running order** will look like before you export or publish (see below)
 
-![Schedule View](./images/schedule-view.png)
+![Schedule View]({{ '/assets/images/user-guide/schedule-view.png' | relative_url }})
 
 ### Preview the running order (before you export)
 
@@ -477,7 +484,7 @@ If you’ve configured a **Festival logo** under Settings, it appears automatica
 
 **Nav:** CONFIG → **Publish** (or **Publish to Production…** on the Settings screen)
 
-![Publish to Production](./images/publish.png)
+![Publish to Production]({{ '/assets/images/user-guide/publish.png' | relative_url }})
 
 Publish copies selected **Testing** Dropbox files into their **Production** counterparts so most attendees see your latest work. Until you Publish, fans keep the previous Production version — Testing is your staging area (see [Testing vs Production](#testing-vs-production-the-one-idea-to-learn)).
 
@@ -584,7 +591,7 @@ If your festival uses announcements and you can edit artists, publishing **added
 
 **Nav:** ALERTS → **Send alert** (only if your festival turned this on for you)
 
-![Send Alert](./images/send-alert.png)
+![Send Alert]({{ '/assets/images/user-guide/send-alert.png' | relative_url }})
 
 Type a plain message, confirm that it goes to **all** app users, and queue it. There is no “take it back” in the app after you confirm.
 

@@ -9,7 +9,7 @@ Festival admin for artists, schedule, descriptions, and publish lives here.
 Other one-off tools (for example the 70K schedule QR poster) remain under
 `data_maintenance_tools/`.
 
-**Promoter / operator guide:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+**Promoter / operator guide:** [docs/admin/guide.md](../docs/admin/guide.md)
 
 ## Ownership model
 
@@ -96,7 +96,7 @@ Confirm an archive shows **1.0.4 (16)** (or whatever is in `pubspec.yaml`).
 | Publish Testing → Production (scoped by write access) | Done |
 | Local File Mode (desktop; map local CSV paths when not using Dropbox) | Done |
 
-See [docs/USER_GUIDE.md — Appendix: Local File Mode](docs/USER_GUIDE.md#appendix-local-file-mode-most-users-can-skip) for operator documentation (most users can skip).
+See [the admin guide — Appendix: Local File Mode](../docs/admin/guide.md#appendix-local-file-mode-most-users-can-skip) for operator documentation (most users can skip).
 
 ## Dropbox console (one-time)
 
