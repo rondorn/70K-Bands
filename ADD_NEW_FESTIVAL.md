@@ -2,6 +2,8 @@
 
 High-level guide for adding a festival to the shared Android + iOS codebase. **Technical details** (JSON fields, Gradle, Xcode, assets): [config/festivals/README.md](config/festivals/README.md).
 
+Working with the maintainers is the preferred way to add a new festival. Start with the [promoter introduction](docs/promoters.md). The steps below are for adding a festival on your own.
+
 ---
 
 ## Before you start
