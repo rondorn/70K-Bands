@@ -58,6 +58,7 @@ data_maintenance_tools/alert_queue/.venv/
 !docs/promoters.md
 !docs/about.md
 !docs/privacy.md
+!docs/guide.md
 !docs/stats.md
 !docs/admin/
 !docs/admin/**/*.md

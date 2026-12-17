@@ -55,3 +55,4 @@ The promoter publishes an open feed of the artists, and of the performance sched
 
 - **iPhone / iPad:** [70K Bands on the App Store](https://apps.apple.com/app/id958759290)
 - **Android:** [70K Bands on Google Play](https://play.google.com/store/apps/details?id=com.Bands70k)
+- **User guide:** [iOS and Android]({{ '/guide/' | relative_url }})

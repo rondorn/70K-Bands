@@ -55,3 +55,4 @@ The MDF data is currently maintained by volunteer Leah Brumgard.
 
 - **iPhone / iPad:** [MDF Bands on the App Store](https://apps.apple.com/app/id6751447808)
 - **Android:** [MDF Bands on Google Play](https://play.google.com/store/apps/details?id=com.rdorn.mdfbands)
+- **User guide:** [iOS and Android]({{ '/guide/' | relative_url }})

@@ -46,3 +46,4 @@ Attendees will use it to research the lineup, rank bands, and follow set times. 
 
 - **iPhone / iPad:** [MMF Bands on the App Store](https://apps.apple.com/app/id6779714874)
 - **Android:** [MMF Bands on Google Play](https://play.google.com/store/apps/details?id=com.rdorn.mmfbands)
+- **User guide:** [iOS and Android]({{ '/guide/' | relative_url }})

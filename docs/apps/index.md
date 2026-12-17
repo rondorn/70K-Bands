@@ -6,6 +6,8 @@ permalink: /apps/
 
 These are the apps attendees install. Each one is built for a single festival, and each one works the same way.
 
+The [user guide]({{ '/guide/' | relative_url }}) covers the iOS and Android apps. The [privacy policy]({{ '/privacy/' | relative_url }}) is the same for every festival app.
+
 <div class="omf-shots">
   <figure>
     <img src="{{ '/assets/images/apps/shots/band-list.png' | relative_url }}" alt="A band list with must, might, and won't rankings">
