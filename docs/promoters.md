@@ -7,6 +7,21 @@ permalink: /promoters/
 
 # Open Metal Fest Suite for Festival Organizers
 
+## What we provide
+
+- Dedicated iOS and Android festival apps.
+- Administrative software for managing festival information.
+- Software development, publishing, maintenance, and technical support.
+- No licensing fees, subscriptions, or advertising.
+
+## What we need from you
+
+- A festival organizer or dedicated volunteer responsible for maintaining festival information.
+- Accurate lineup and scheduling information.
+- Ongoing communication regarding changes.
+
+<p class="omf-actions"><a class="btn" href="mailto:ron_dorn_1@yahoo.com">Contact us about your festival</a></p>
+
 The Open Metal Fest Suite is a free, open-source set of tools designed specifically for metal festivals.
 
 At its core is a dedicated mobile app for each supported festival, backed by an Admin Suite that allows festival organizers or volunteers to maintain the festival information used by the app.
