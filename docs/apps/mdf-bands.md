@@ -19,6 +19,8 @@ MDF Bands has been on the App Store since September 2025. Currently it has only 
 
 During the reporting period around the 2026 festival, 1,016 people used the app. That count is a rolling window around the event, not a count of everyone who opened the app at the festival. The festival did not provide a total attendance number.
 
+[Community statistics]({{ '/stats/#mdf' | relative_url }})
+
 Attendees use it to research the lineup, rank bands, and follow the schedule to the right stage. Volunteers keep the lineup and schedule up to date.
 
 The MDF data is currently maintained by volunteer Leah Brumgard.

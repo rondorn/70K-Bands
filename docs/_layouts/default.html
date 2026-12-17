@@ -47,5 +47,8 @@
       </footer>
     </main>
     <script src="{{ '/assets/js/zoom.js' | relative_url }}"></script>
+    {% if page.stats %}
+    <script src="{{ '/assets/js/stats.js' | relative_url }}"></script>
+    {% endif %}
   </body>
 </html>

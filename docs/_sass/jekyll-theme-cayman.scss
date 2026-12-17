@@ -444,6 +444,20 @@ button.omf-zoom {
   display: block;
 }
 
+.omf-about li.omf-about-team strong {
+  margin-top: 0.75rem;
+}
+
+.omf-report-frame {
+  display: block;
+  width: 100%;
+  height: 85vh;
+  margin: 0 0 1rem;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  background: #121212;
+}
+
 .omf-about img.omf-about-wide {
   width: min(100%, 28rem);
   height: auto;

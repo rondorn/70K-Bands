@@ -12,18 +12,15 @@ The original app, 70K Bands, started as a way to research a large lineup, decide
 ## People
 
 <ul class="omf-about">
-  <li>
-    <img src="{{ '/assets/images/about/ron-dorn.jpg' | relative_url }}" alt="" width="640" height="640">
+  <li class="omf-about-team">
+    <img class="omf-about-wide" src="{{ '/assets/images/about/70k-team.jpg' | relative_url }}" alt="Aaron Copeland on the left, Ron Dorn in the center, and Robert Jan de Vries on the right." width="720" height="542">
     <div>
+      <strong>Aaron Copeland</strong>
+      <span>Left. 70K Bands summary curator</span>
       <strong>Ron Dorn</strong>
-      <span>Lead developer and creator</span>
-    </div>
-  </li>
-  <li>
-    <img src="{{ '/assets/images/about/robert-jan-de-vries.jpg' | relative_url }}" alt="" width="633" height="640">
-    <div>
+      <span>Center. Lead developer and creator</span>
       <strong>Robert Jan de Vries</strong>
-      <span>UI Designer</span>
+      <span>Right. UI designer</span>
     </div>
   </li>
   <li>
@@ -31,12 +28,6 @@ The original app, 70K Bands, started as a way to research a large lineup, decide
     <div>
       <strong>Leah Brumgard</strong>
       <span>MDF content curator</span>
-    </div>
-  </li>
-  <li>
-    <div>
-      <strong>Aaron Copeland</strong>
-      <span>70K Bands summary curator</span>
     </div>
   </li>
 </ul>

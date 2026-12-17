@@ -45,6 +45,8 @@ Those user counts are people who used the app during the festival reporting peri
 
 [70K Bands]({{ '/apps/70k-bands/' | relative_url }}), [MDF Bands]({{ '/apps/mdf-bands/' | relative_url }}), and [MMF Bands]({{ '/apps/mmf-bands/' | relative_url }}).
 
+[Community statistics]({{ '/stats/' | relative_url }}) for each festival.
+
 ## In the press
 
 - [Decibel Magazine: Ron Dorn plays metal and helps your metal fest experience](https://www.decibelmagazine.com/2026/12/10/its-a-literal-world-in-a-world-as-absolute-darkness-ron-dorn-plays-metal-and-helps-your-metal-fest-experience/)

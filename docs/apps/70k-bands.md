@@ -19,6 +19,8 @@ Festival names and artwork belong to their owners.
 
 During the reporting period around that festival, 2,014 people used the app. That count is a rolling window around the cruise, not a count of everyone who opened the app on board. The festival announced attendance of 2,920.
 
+[Community statistics]({{ '/stats/#70k' | relative_url }})
+
 Before the cruise, people use it to read about the bands and mark Must See, Might See, or Won't See. After the schedule is public, they build a personal plan. On the ship, a large percentage of users do not opt in to purchase the internet plan, so they have no network access while on board. All major features of the app, other than external links for band research, continue to work the same way they do with internet access.
 
 The promoter publishes an open feed of the artists, and of the performance schedule once that schedule is public. Any developer can use it. In practice, 70K Bands is the only app using that feed today that I am aware of.
