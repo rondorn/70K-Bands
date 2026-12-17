@@ -16,7 +16,8 @@
 
   var frame = document.getElementById("omf-report-frame");
   var status = document.getElementById("omf-report-status");
-  if (!frame || !status) return;
+  var heading = document.getElementById("omf-report-heading");
+  if (!frame || !status || !heading) return;
 
   function selectedId() {
     var id = (location.hash || "#70k").replace("#", "");
@@ -25,6 +26,7 @@
 
   function load() {
     var report = reports[selectedId()];
+    heading.textContent = report.name;
     status.hidden = false;
     status.textContent = "Loading the latest " + report.name + " report…";
     frame.hidden = true;

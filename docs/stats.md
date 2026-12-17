@@ -14,5 +14,6 @@ These are live stats for each Open Metal Fest Suite app, compiled twice a day. T
   <a class="btn" href="#mmf">MMF Bands</a>
 </p>
 
+<h2 id="omf-report-heading">70K Bands</h2>
 <p id="omf-report-status">Loading the latest report…</p>
 <iframe id="omf-report-frame" class="omf-report-frame" title="App Stats" sandbox="allow-scripts" hidden></iframe>
