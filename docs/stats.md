@@ -1,12 +1,12 @@
 ---
 layout: default
-title: Community statistics
-description: Live lineup statistics for each festival app.
+title: App Stats
+description: Live stats for each Open Metal Fest Suite app.
 permalink: /stats/
 stats: true
 ---
 
-These are the public statistics reports. Each one is loaded from Dropbox when you open this page, so it shows the current file rather than a copy stored on this site.
+These are live stats for each Open Metal Fest Suite app, compiled twice a day. These stats represent a 30-day window. App usage tends to peak during the festival and go up and down depending on announcements and other activities that keep users engaged.
 
 <p class="omf-actions">
   <a class="btn" href="#70k">70K Bands</a>
@@ -15,4 +15,4 @@ These are the public statistics reports. Each one is loaded from Dropbox when yo
 </p>
 
 <p id="omf-report-status">Loading the latest report…</p>
-<iframe id="omf-report-frame" class="omf-report-frame" title="Community statistics" sandbox="allow-scripts" hidden></iframe>
+<iframe id="omf-report-frame" class="omf-report-frame" title="App Stats" sandbox="allow-scripts" hidden></iframe>

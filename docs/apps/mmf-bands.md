@@ -19,7 +19,7 @@ MMF Bands has been on the App Store since September 2026. It is new, and the cur
 
 Hundreds of people have already launched the app.
 
-[Community statistics]({{ '/stats/#mmf' | relative_url }})
+[App Stats]({{ '/stats/#mmf' | relative_url }})
 
 Attendees will use it to research the lineup, rank bands, and follow set times. For this first year, the project's lead developer is keeping the lineup and schedule up to date. In a second year, volunteers or the promoter may take that on. That has not been agreed.
 

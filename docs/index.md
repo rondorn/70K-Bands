@@ -45,7 +45,7 @@ Those user counts are people who used the app during the festival reporting peri
 
 [70K Bands]({{ '/apps/70k-bands/' | relative_url }}), [MDF Bands]({{ '/apps/mdf-bands/' | relative_url }}), and [MMF Bands]({{ '/apps/mmf-bands/' | relative_url }}).
 
-[Community statistics]({{ '/stats/' | relative_url }}) for each festival.
+[App Stats]({{ '/stats/' | relative_url }}) for each festival.
 
 ## In the press
 

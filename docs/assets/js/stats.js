@@ -36,7 +36,7 @@
         return response.text();
       })
       .then(function (html) {
-        frame.title = report.name + " community statistics";
+        frame.title = report.name + " app stats";
         frame.srcdoc = html;
         frame.hidden = false;
         status.hidden = true;
