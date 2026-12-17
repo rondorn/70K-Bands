@@ -2,6 +2,7 @@
 layout: default
 title: For promoters
 description: How a festival can use Open Metal Fest.
+meta_description: Bring a free iOS and Android app to your metal festival. Open Metal Fest supplies the software, publishing, and support. You keep the lineup and schedule up to date.
 permalink: /promoters/
 ---
 

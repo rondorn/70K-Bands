@@ -2,6 +2,7 @@
 layout: default
 title: Privacy
 description: What the festival apps collect, and what they do not.
+meta_description: What the Open Metal Fest Suite apps collect. A device id, country, language, and your band and schedule choices. No name or email address. Used only for community summaries.
 permalink: /privacy/
 ---
 

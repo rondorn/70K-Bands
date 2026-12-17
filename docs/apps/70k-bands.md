@@ -1,6 +1,8 @@
 ---
 layout: default
 title: 70K Bands
+head_title: 70K Bands – Free 70,000 Tons of Metal 2027 App
+meta_description: 70K Bands is a free, unofficial 70,000 Tons of Metal 2027 app for iOS and Android. Explore the lineup, discover bands, build your personal schedule and receive festival updates.
 permalink: /apps/70k-bands/
 icon: /assets/images/apps/70k-bands.png
 ---

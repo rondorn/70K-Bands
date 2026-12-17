@@ -1,6 +1,8 @@
 ---
 layout: default
 title: MMF Bands
+head_title: MMF Bands – Free Milwaukee Metal Fest 2027 App
+meta_description: MMF Bands is a free, unofficial Milwaukee Metal Fest 2027 app for iOS and Android. Explore the lineup, discover bands, build your personal schedule and receive festival updates.
 permalink: /apps/mmf-bands/
 icon: /assets/images/apps/mmf-bands.png
 ---

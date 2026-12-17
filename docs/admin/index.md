@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Admin Suite
+meta_description: Open Metal Fest Admin is how festival organizers and volunteers update the lineup, band descriptions, and schedule that attendees see in the festival apps.
 permalink: /admin/
 ---
 

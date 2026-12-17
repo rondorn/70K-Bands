@@ -1,40 +1,13 @@
 ---
 layout: default
 title: Festival Apps
+meta_description: Download the free unofficial iOS and Android apps for 70,000 Tons of Metal, Maryland Deathfest, and Milwaukee Metal Fest. Each festival has its own app, and the screens work the same way.
 permalink: /apps/
 ---
 
 These are the apps attendees install. Each one is built for a single festival, and each one works the same way.
 
 The [user guide]({{ '/guide/' | relative_url }}) covers the iOS and Android apps. The [privacy policy]({{ '/privacy/' | relative_url }}) is the same for every festival app.
-
-<div class="omf-shots">
-  <figure>
-    <img src="{{ '/assets/images/apps/shots/band-list.png' | relative_url }}" alt="A band list with must, might, and won't rankings">
-    <figcaption>Lineup</figcaption>
-  </figure>
-  <figure>
-    <img src="{{ '/assets/images/apps/shots/band-detail.png' | relative_url }}" alt="A band page with a description, links, and a ranking">
-    <figcaption>Band details</figcaption>
-  </figure>
-  <figure>
-    <img src="{{ '/assets/images/apps/shots/schedule-list.png' | relative_url }}" alt="A schedule list with set times and stage names">
-    <figcaption>Schedule</figcaption>
-  </figure>
-  <figure>
-    <img src="{{ '/assets/images/apps/shots/band-rankings.png' | relative_url }}" alt="A ranking of bands by how many people marked them must see">
-    <figcaption>Rankings</figcaption>
-  </figure>
-  <figure>
-    <img src="{{ '/assets/images/apps/shots/schedule-stages.png' | relative_url }}" alt="A day schedule laid out by stage">
-    <figcaption>Schedule by stage</figcaption>
-  </figure>
-</div>
-
-<figure class="omf-video">
-  <iframe src="https://www.youtube.com/embed/_IlVwKH55FA" title="70K/MDF walkthrough. This also applies to MMF." allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-  <figcaption>Titled 70K/MDF. This walkthrough applies to MMF as well. <a href="https://www.youtube.com/watch?v=_IlVwKH55FA">Watch on YouTube</a></figcaption>
-</figure>
 
 ## The apps
 
@@ -72,3 +45,31 @@ The [user guide]({{ '/guide/' | relative_url }}) covers the iOS and Android apps
 </ul>
 
 The same kinds of tools are in each app: browse the lineup, look up a band, mark Must See / Might See / Won't See, build a personal schedule, and get reminders. The lineup and the schedule are the festival's own.
+
+<div class="omf-shots">
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/band-list.png' | relative_url }}" alt="A band list with must, might, and won't rankings">
+    <figcaption>Lineup</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/band-detail.png' | relative_url }}" alt="A band page with a description, links, and a ranking">
+    <figcaption>Band details</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/schedule-list.png' | relative_url }}" alt="A schedule list with set times and stage names">
+    <figcaption>Schedule</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/band-rankings.png' | relative_url }}" alt="A ranking of bands by how many people marked them must see">
+    <figcaption>Rankings</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/schedule-stages.png' | relative_url }}" alt="A day schedule laid out by stage">
+    <figcaption>Schedule by stage</figcaption>
+  </figure>
+</div>
+
+<figure class="omf-video">
+  <iframe src="https://www.youtube.com/embed/_IlVwKH55FA" title="70K/MDF walkthrough. This also applies to MMF." allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+  <figcaption>Titled 70K/MDF. This walkthrough applies to MMF as well. <a href="https://www.youtube.com/watch?v=_IlVwKH55FA">Watch on YouTube</a></figcaption>
+</figure>

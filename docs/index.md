@@ -1,6 +1,8 @@
 ---
 layout: default
 title: Open Metal Fest Suite
+head_title: Open Metal Fest Suite – Free Metal Festival Apps
+meta_description: Free, open-source iOS and Android apps for metal festivals. Lineups, personal schedules, and rankings for 70,000 Tons of Metal, Maryland Deathfest, and Milwaukee Metal Fest.
 logo: true
 ---
 

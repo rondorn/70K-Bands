@@ -2,6 +2,7 @@
 layout: default
 title: App Stats
 description: Live stats for each Open Metal Fest Suite app.
+meta_description: Live usage stats for 70K Bands, MDF Bands, and MMF Bands. Compiled twice a day from a rolling 30-day window, not a count of people on festival grounds.
 permalink: /stats/
 stats: true
 ---

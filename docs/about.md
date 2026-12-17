@@ -2,6 +2,7 @@
 layout: default
 title: About
 description: Who maintains Open Metal Fest Suite.
+meta_description: Open Metal Fest Suite is maintained by Ron Dorn with help from the metal community. Free, open-source apps for 70,000 Tons of Metal, Maryland Deathfest, and Milwaukee Metal Fest.
 permalink: /about/
 ---
 

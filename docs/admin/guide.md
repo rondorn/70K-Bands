@@ -2,6 +2,7 @@
 layout: default
 title: Admin user guide
 description: Day-to-day help for staff and volunteers.
+meta_description: Day-to-day guide for Open Metal Fest Admin on Mac, Windows, and iPad. Edit the lineup and schedule, then publish so attendees see the changes.
 permalink: /admin/guide/
 ---
 

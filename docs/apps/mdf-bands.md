@@ -1,6 +1,8 @@
 ---
 layout: default
 title: MDF Bands
+head_title: MDF Bands – Free Maryland Deathfest 2027 App
+meta_description: MDF Bands is a free, unofficial Maryland Deathfest 2027 app for iOS and Android. Explore the lineup, discover bands, build your personal schedule and receive festival updates.
 permalink: /apps/mdf-bands/
 icon: /assets/images/apps/mdf-bands.png
 ---

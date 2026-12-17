@@ -2,6 +2,7 @@
 layout: default
 title: User guide
 description: How to use the iOS and Android festival apps.
+meta_description: How to use the 70K Bands, MDF Bands, and MMF Bands apps on iOS and Android. Rank bands, plan which sets to see, and keep your schedule when you are at the festival.
 permalink: /guide/
 ---
 
