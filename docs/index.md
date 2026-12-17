@@ -19,16 +19,24 @@ Free to use. No advertising. No subscriptions. No account required for attendees
 
 <div class="omf-shots">
   <figure>
-    <img src="{{ '/assets/images/apps/shots/schedule-stages.png' | relative_url }}" alt="A day schedule laid out by stage">
-    <figcaption>Schedule by stage</figcaption>
-  </figure>
-  <figure>
     <img src="{{ '/assets/images/apps/shots/band-list.png' | relative_url }}" alt="A band list with must, might, and won't rankings">
     <figcaption>Lineup</figcaption>
   </figure>
   <figure>
     <img src="{{ '/assets/images/apps/shots/band-detail.png' | relative_url }}" alt="A band page with a description, links, and a ranking">
     <figcaption>Band details</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/schedule-list.png' | relative_url }}" alt="A schedule list with set times and stage names">
+    <figcaption>Schedule</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/band-rankings.png' | relative_url }}" alt="A ranking of bands by how many people marked them must see">
+    <figcaption>Rankings</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ '/assets/images/apps/shots/schedule-stages.png' | relative_url }}" alt="A day schedule laid out by stage">
+    <figcaption>Schedule by stage</figcaption>
   </figure>
 </div>
 
