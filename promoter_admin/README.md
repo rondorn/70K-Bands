@@ -126,7 +126,7 @@ After changing scopes in the Dropbox developer console, users must
    to copy Testing/Production links back to them.
 2. **Artists** — Discover from Metal Archives, Bandcamp, and MusicBrainz; save to the Testing
    lineup. Optional **Add description** writes the file (and updates the map when
-   you have description write access).
+   you have description write access). See [Bandcamp lookup](#bandcamp-lookup).
 3. **Schedule** — add events quickly; saves go to a local staging file and sync to
    Dropbox in the background (View shows Pending vs Synced). Event types always
    include Show, Clinic, Meet and Greet, Special Event, and Unofficial Event;
@@ -156,6 +156,27 @@ iCloud sync is enabled. Temporary network loss does not switch modes — ubiquit
 writes still go to the container and sync later.
 
 **Windows:** local-only — no iCloud.
+
+## Bandcamp lookup
+
+Discover starts Metal Archives, Bandcamp, and MusicBrainz together. One exact name fills the form. Several exact names open a chooser: Metal Archives, then Bandcamp, then MusicBrainz. A lower-priority row is dropped when it is the same Metal Archives band, or the same city and country when both sides have a city. An empty city does not match. A matching MusicBrainz id stays on the kept row.
+
+Name match ignores case, accents, and punctuation. Extra words stay different, so Satan's Hallow is not Satan.
+
+Bandcamp search is `POST https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic` with a Safari user agent. The artist page, then `/music` for the latest album, is a normal GET. The HTML search page is a bot challenge and is not used.
+
+Genre walks the page tags, then the autocomplete tags, then `genre_name`. The first tag that contains a keyword wins, and the whole tag is kept. Order: death, thrash, doom, black, grind, sludge, stoner, metal, hardcore, pop, punk, rock, experimental, fusion. Grind, sludge, and stoner sit ahead of metal so a leading "Metal" tag does not hide them. Hardcore sits after metal so "metalcore" beats a bare "hardcore". A list with no style word, including Soundtrack, is left blank.
+
+The picture prefers a logo. Bandcamp's image is often album art.
+
+- One exact Bandcamp fill asks TheAudioDB `search.php?s=` while the page loads. The logo is saved only when the returned artist name matches the filled band. Otherwise the Bandcamp image stays. The free key returns one artist, so this runs only for that single fill.
+- If that one row already has a MusicBrainz id, `artist-mb.php` is tried first (`strArtistLogo`, then `strArtistClearart`). A miss falls through to the name search.
+- A pick from several same-name bands does not search TheAudioDB by name. The Bandcamp picture stays unless that row's MusicBrainz id already produced a logo on the card.
+- A MusicBrainz fill still asks TheAudioDB by id, then Cover Art Archive.
+
+MusicBrainz does not hold the chooser when Metal Archives or Bandcamp already has several rows. It retries in the background: three tries, honoring `Retry-After`, otherwise 5 seconds and then 10. The search asks for 25 artists. A cancelled search is not sent. One clear band fills immediately and stops that poll.
+
+Bandcamp and TheAudioDB use Dart HTTP on Mac, Windows, and iOS. They do not use the Metal Archives web view or the Windows system client. A TheAudioDB failure is discarded, so a certificate error looks like "no logo" and the Bandcamp image remains. A Bandcamp failure is shown on the status line.
 
 ## Windows builds (GitHub Actions)
 

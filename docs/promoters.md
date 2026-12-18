@@ -79,6 +79,8 @@ Data entry for both artists and the schedule has been designed to be as easy as 
 
 To add an artist, enter the name and choose **Discover**. The admin app looks that name up on Metal Archives, Bandcamp, and MusicBrainz at the same time. If there is one match, the artist details are filled in automatically. The description and the festival day are left for you to add. If several artists share the name, you get a list of possible matches, with each band's logo, city, country, and genre, so you can choose the correct one. Metal Archives is preferred, then Bandcamp, then MusicBrainz.
 
+A Bandcamp match uses that artist’s page for the site, the location, and the genre. Genre is taken from the band’s tags. Discover keeps the first tag that contains a style word such as death, thrash, doom, black, or metal, and skips a tag that is only a place or a store department. The picture prefers a band logo from TheAudioDB when this is the only exact match and the name agrees. Bandcamp’s own image is often album art and is kept when no logo is found, and when you pick one band out of several that share the name.
+
 ## How the Project Works
 
 Open Metal Fest is open source, but festivals are not expected to build, publish, or maintain their own version of the software.
