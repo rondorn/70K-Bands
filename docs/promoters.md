@@ -105,7 +105,7 @@ Festival organizers and volunteers are primarily responsible for the festival-sp
 - Festival announcements
 - Changes to festival information as the event approaches
 
-How that festival data is maintained can vary. Festival staff can manage it directly through the Admin Suite, volunteers can maintain it, or responsibility can be shared.
+How that festival data is maintained can vary. Festival staff can manage it directly through the Admin Suite, volunteers can maintain it, responsibility can be shared, or the festival can publish its own data file for the Open Metal Fest team to read.
 
 The intent is to keep the technical side of operating a mobile app with the people maintaining the Open Metal Fest software while allowing the people closest to each festival to maintain the information specific to that event.
 
@@ -151,6 +151,16 @@ What is most helpful is filling the gaps that cannot be reliably resolved from p
 Once those questions are resolved, Open Metal Fest volunteers and tools can handle the remaining research and data entry.
 
 This allows a festival to have an accurate, maintained app without requiring its staff to take on another ongoing administrative task.
+
+### Published Feed
+
+A festival can publish its own data and let the app follow that file. This is a full option, and it is the one 70,000 Tons of Metal uses.
+
+The festival keeps an API of its own. That can be a simple JSON file: text laid out so a computer can read it. The file holds band announcements, and it can hold the schedule as that information is ready.
+
+The festival publishes the file in the open, so any tool that wants the lineup can read it. The Open Metal Fest team is responsible for reading that file and filling the app from it. New announcements show up without someone at the festival retyping them into the Admin Suite.
+
+The Open Metal Fest app for 70,000 Tons of Metal stays unofficial. The festival’s part is keeping these neutral data files current. Reading them, and keeping the app in step with them, stays with the Open Metal Fest team. The festival stays independent of any one app.
 
 ## What Does It Cost?
 
