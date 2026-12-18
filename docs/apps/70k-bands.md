@@ -19,7 +19,7 @@ Festival names and artwork belong to their owners.
 
 70K Bands has been used for the 2015, 2016, 2017, 2018, 2019, 2020, 2023, 2024, 2025, 2026, and 2027 festivals. It also keeps historical lineups back to 2011, so people can look up earlier years. Historical years are past lineups stored in the app for reference. It has been on the App Store since February 2015 and was the first app in this project.
 
-During the reporting period around that festival, 2,014 people used the app. That count is a rolling window around the cruise, not a count of everyone who opened the app on board. The festival announced attendance of 2,920.
+For the 2026 event, 2,014 people used the app during the event. That count is a rolling window of users who opened the app in a 30-day window after the event ended. The festival announced attendance of 2,920.
 
 [App Stats]({{ '/stats/#70k' | relative_url }})
 

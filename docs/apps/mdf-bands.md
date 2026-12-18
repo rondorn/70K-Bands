@@ -17,9 +17,9 @@ Festival names and artwork belong to their owners.
 
 ## The app at this festival
 
-MDF Bands is in use for the 2026 and 2027 festivals. It also includes 2025 as historical data. For a newer festival, the previous year is included so people can explore a complete lineup while the current year is still being announced. The app has been on the App Store since September 2025.
+MDF Bands has been used for the 2026 and 2027 festivals. It also keeps historical lineups back to 2025, so people can look up the previous year. Historical years are past lineups stored in the app for reference. For a newer festival, the previous year is included so people can explore a complete lineup while the current year is still being announced. The app has been on the App Store since September 2025.
 
-During the reporting period around the 2026 festival, 1,016 people used the app. That count is a rolling window around the event, not a count of everyone who opened the app at the festival. The festival did not provide a total attendance number.
+For the 2026 event, 1,016 people used the app during the event. That count is a rolling window of users who opened the app in a 30-day window after the event ended. The festival did not provide a total attendance number.
 
 [App Stats]({{ '/stats/#mdf' | relative_url }})
 

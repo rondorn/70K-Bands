@@ -47,11 +47,11 @@ Free to use. No advertising. No subscriptions. No account required for attendees
 <ul class="omf-stats">
   <li><strong>10+</strong><span>Years of development</span></li>
   <li><strong>3</strong><span>Supported festivals</span></li>
-  <li><strong>2,014</strong><span>70K Bands users during the 2026 cruise reporting period</span></li>
-  <li><strong>1,016</strong><span>MDF Bands users during the 2026 festival reporting period</span></li>
+  <li><strong>2,014</strong><span>70K Bands users in the 30-day window after the 2026 cruise</span></li>
+  <li><strong>1,016</strong><span>MDF Bands users in the 30-day window after the 2026 festival</span></li>
 </ul>
 
-Those user counts are people who used the app during the festival reporting period, a rolling window around the event. They are not a count of everyone who launched the app on the festival grounds.
+Those user counts are people who opened the app in a 30-day window after the event ended. They are not a count of everyone who attended.
 
 [70K Bands]({{ '/apps/70k-bands/' | relative_url }}), [MDF Bands]({{ '/apps/mdf-bands/' | relative_url }}), and [MMF Bands]({{ '/apps/mmf-bands/' | relative_url }}).
 
