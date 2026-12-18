@@ -33,6 +33,9 @@ On the cruise, you are notified of events for artists in your Must and Might ran
 - Revised Filters menus
   - The list and the calendar use the same filters
   - Buttons show whether a filter is on or off
+- Festival day filtering
+  - When festival day information is available, filter bands and scheduled events by the day they are appearing
+  - Especially useful for attendees with single-day tickets
 - Visible and hidden record counters
   - The top middle text, normally white, shows how many records are on screen
   - The orange number next to Filters shows how many records are hidden
