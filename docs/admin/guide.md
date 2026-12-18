@@ -194,11 +194,11 @@ Discover will not guess when several bands share a name. Pick one in that window
 
 ### What Bandcamp fills in
 
-A single exact Bandcamp match, with no Metal Archives page for that name, fills the form from the Bandcamp artist page. The name, official site, city, and country come from that page. Genre comes from the band’s tags, not from Bandcamp’s store department. Discover keeps the first tag that contains a style word, in this order: Death, Thrash, Doom, Black, Grind, Sludge, Stoner, Metal, Hardcore, Pop, Punk, Rock, Experimental, Fusion. The whole tag is stored, so “deathcore” is saved as Deathcore and “Death Metal” stays Death Metal. A tag that is only a place, or a department such as Soundtrack, is left blank.
+Bandcamp helps Discover find newer and underground bands that may not yet be listed in Metal Archives.
 
-The picture prefers a band logo. Bandcamp’s own image is often the album cover. For that single match, Discover asks TheAudioDB for a logo of the same name and uses it when the artist that comes back is that band. The Bandcamp image stays when TheAudioDB has no logo.
+When available, Discover retrieves the band’s name, website, location, genre, and image. It will attempt to find a band logo rather than use album artwork.
 
-When several bands share the name, the list opens from Metal Archives and Bandcamp without waiting for MusicBrainz. MusicBrainz rows, or a short warning if that search fails, can appear on the list after it is open. A Bandcamp row in that list keeps the Bandcamp picture unless the row is tied to a MusicBrainz artist that has a logo. Picking one of several same-name bands does not guess a logo from the name alone.
+Always review the information before saving, particularly when multiple bands share the same name. You can manually correct or replace any information Discover provides.
 
 ### Edit or remove a band
 
