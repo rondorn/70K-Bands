@@ -17,7 +17,7 @@ Festival names and artwork belong to their owners.
 
 ## The app at this festival
 
-MDF Bands has been on the App Store since September 2025. Currently it has only been used for the 2026 festival, though we are continuing with the 2027 festival.
+MDF Bands is in use for the 2026 and 2027 festivals. It also includes 2025 as historical data. For a newer festival, the previous year is included so people can explore a complete lineup while the current year is still being announced. The app has been on the App Store since September 2025.
 
 During the reporting period around the 2026 festival, 1,016 people used the app. That count is a rolling window around the event, not a count of everyone who opened the app at the festival. The festival did not provide a total attendance number.
 

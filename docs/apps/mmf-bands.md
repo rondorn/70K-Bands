@@ -17,7 +17,7 @@ Festival names and artwork belong to their owners.
 
 ## The app at this festival
 
-MMF Bands has been on the App Store since September 2026. It is new, and the current listing is for Milwaukee Metal Fest 2027. That festival has not taken place yet.
+MMF Bands is in use for the 2027 festival. That festival has not taken place yet. It also includes 2026 as historical data, the previous year, so people can explore a complete lineup while 2027 is still being announced. The app has been on the App Store since September 2026.
 
 Hundreds of people have already launched the app.
 

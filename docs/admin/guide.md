@@ -2,13 +2,23 @@
 layout: default
 title: Admin user guide
 description: Day-to-day help for staff and volunteers.
-meta_description: Day-to-day guide for Open Metal Fest Admin on Mac, Windows, and iPad. Edit the lineup and schedule, then publish so attendees see the changes.
+meta_description: Day-to-day guide for Open Metal Fest Admin on Mac, Windows, iPhone, and iPad. Edit the lineup and schedule, then publish so attendees see the changes.
 permalink: /admin/guide/
 ---
 
 # Open Metal Fest Admin — User Guide
 
 For official festival staff **and unofficial volunteers**.
+
+- [Getting started](#getting-started)
+- [Adding and editing artists](#artists)
+- [Managing descriptions](#descriptions)
+- [Managing schedules](#schedule)
+- [Viewing statistics](#stats-reports)
+- [Publishing changes](#publish-testing--what-fans-see)
+- [Sending alerts](#send-alert-broadcast-message)
+- [Troubleshooting](#troubleshooting)
+- [Advanced configuration](#advanced-configuration)
 
 You use **your own Dropbox account**. Either you already own the festival’s Dropbox files, or — more often — someone shares **edit access** to the files you need with your Dropbox email. There is no shared festival password.
 
@@ -23,20 +33,20 @@ Someone who releases or maintains the festival apps will usually give you either
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | **Mac**     | [omf-admin-macos](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-macos) → download the zip under **Assets** |
 | **Windows** | [omf-admin-windows](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-windows) → download the zip under **Assets** |
-| **iPad**    | [Open Metal Fest Admin on the App Store](https://apps.apple.com/app/id6789985931) |
+| **iPhone / iPad** | [Open Metal Fest Admin on the App Store](https://apps.apple.com/app/id6789985931) |
 
 
 **Mac:** Unzip, drag **Open Metal Fest Admin** into **Applications**, then open it. The first time, macOS may ask to confirm a download from the internet — choose **Open**.
 
 **Windows:** Unzip and run the main `.exe` **from inside that folder** (keep the other files next to it). If SmartScreen warns you, choose **More info** → **Run anyway** when you trust the download.
 
-**iPad:** Install [Open Metal Fest Admin](https://apps.apple.com/app/id6789985931) from the App Store.
+**iPhone / iPad:** Install [Open Metal Fest Admin](https://apps.apple.com/app/id6789985931) from the App Store.
 
 You do **not** need to install anything else. After the app opens, continue with [Getting started](#getting-started) (Connect Dropbox, then join with a setup link or enter Testing/Production links).
 
-When a newer version is available, update the same way you installed (Releases zip for Mac/Windows, App Store for iPad). Festival settings and your Dropbox sign-in are stored separately — updating the app does **not** wipe them. You do not need to re-enter Testing/Production links or sign in to Dropbox again after a normal update.
+When a newer version is available, update the same way you installed (Releases zip for Mac/Windows, App Store for iPhone and iPad). Festival settings and your Dropbox sign-in are stored separately — updating the app does **not** wipe them. You do not need to re-enter Testing/Production links or sign in to Dropbox again after a normal update.
 
-**Mac and iPad together:** If both devices use the same Apple ID with iCloud, festival settings and your Dropbox connection can sync between them automatically.
+**Mac, iPhone, and iPad together:** If the devices use the same Apple ID with iCloud, festival settings and your Dropbox connection can sync between them automatically.
 
 ---
 
@@ -152,7 +162,7 @@ On first launch, Connect Dropbox is the **first** screen (before festival setup)
 
 1. Click **Connect Dropbox** (first-launch screen or Settings).
 2. **Mac or Windows:** your web browser opens the Dropbox sign-in page. Sign in, approve access, then close the browser tab when it says you’re connected. Return to the app.
-3. **iPad:** a sign-in sheet opens inside the app. Complete sign-in there — you stay in the app the whole time.
+3. **iPhone or iPad:** a sign-in sheet opens inside the app. Complete sign-in there — you stay in the app the whole time.
 4. The app shows **Connected: [your@email.com](mailto:your@email.com)** (or your Dropbox name).
 
 You stay signed in between sessions. Use **Disconnect** only if you need to switch to a different Dropbox account, then **Connect Dropbox** again.
@@ -290,7 +300,7 @@ Festival owners who own the reports Dropbox folder also see **Grant Reports Acce
 
 ### Viewing reports
 
-Under most circumstances, the HTML files in the reports folder are **regenerated about four times a day** from live app data. What you see is always a snapshot — use **↻** if you want the latest copy from Dropbox right now.
+The HTML files in the reports folder are **regenerated twice a day** from live app data. This is the same compilation as the public [App Stats]({{ '/stats/' | relative_url }}) page. Twice a day keeps the project on Firebase’s free tier. What you see is always a snapshot — use **↻** if you want the latest copy from Dropbox right now.
 
 1. Open **REPORTS → View**.
 2. The **end-user report (English)** opens by default — the same English dashboard fans can see in the festival app.
@@ -464,7 +474,7 @@ The **QR poster** option appears in **Export…** only when your festival is set
 - **Unofficial Event** and **Cruiser Organized** rows are left out on purpose.
 - The artist **lineup must be loaded** — the app needs band names in lineup order to build the QR. If export is disabled or errors, try **Load festival data** on Settings first.
 
-**What fans do with the posterReRepo**
+**What fans do with the poster**
 
 1. Open the **70K Bands** app (or your festival’s app if it supports QR schedule import).
 2. Go to **Preferences → Scan QR Code Schedule**.
@@ -629,7 +639,7 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 
 ---
 
-## Quick help: “Why can’t I …?”
+## Quick help: “Why can’t I …?” {#troubleshooting}
 
 
 | Symptom                                                     | Likely fix                                                                                                                                                                                                                                                                                                                   |
@@ -658,11 +668,11 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 
 ---
 
-## For the person who sets festivals up
+## For the person who sets festivals up {#advanced-configuration}
 
 Coordinate once with whoever ships the apps:
 
-- [ ] Editors have the right build (Mac/Windows from [Releases](https://github.com/rondorn/70K-Bands/releases); iPad from the App Store)  
+- [ ] Editors have the right build (Mac/Windows from [Releases](https://github.com/rondorn/70K-Bands/releases); iPhone and iPad from the App Store)  
 - [ ] Correct Testing and Production links  
 - [ ] Each editor’s **personal Dropbox** has ownership or **shared write** on the pieces they edit  
 - [ ] Fan apps show the same live (Production) festival data  

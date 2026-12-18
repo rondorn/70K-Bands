@@ -9,6 +9,8 @@ permalink: /admin/
 
 You edit the lineup, band descriptions, and the schedule here. When that work is ready, someone who is allowed to publish sends it out so attendees see it. You sign in with your own Dropbox account. There is no shared festival password.
 
+**Discover** is how most bands get into the lineup. Type the name, and the app looks the band up and fills in the website, location, genre, and image. It tries to use a band logo rather than album artwork. When several bands share the name, you pick the right one from the list. Volunteers check the result instead of researching every field by hand. The screenshots below are that path: the artist list, a name ready to look up, the details Discover filled in, and the chooser when more than one band matches.
+
 When bands are added or removed, push notifications go out automatically to users when those changes are published. An admin reviews and approves them first.
 
 Push notifications announcing a schedule release, and other festival news, can be sent to users from the Send Alerts section of the app.
@@ -51,7 +53,7 @@ These screens are the admin app opened for Maryland Deathfest. The same app is u
 
 - **Mac:** [omf-admin-macos](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-macos) on GitHub Releases. Download the zip under Assets.
 - **Windows:** [omf-admin-windows](https://github.com/rondorn/70K-Bands/releases/tag/omf-admin-windows) on GitHub Releases. Download the zip under Assets.
-- **iPad:** [Open Metal Fest Admin on the App Store](https://apps.apple.com/app/id6789985931).
+- **iPhone / iPad:** [Open Metal Fest Admin on the App Store](https://apps.apple.com/app/id6789985931).
 
 ## Guides
 

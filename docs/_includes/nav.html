@@ -1,11 +1,12 @@
 <nav class="omf-nav" aria-label="Main">
-  <a href="{{ '/' | relative_url }}">Home</a>
-  <a href="{{ '/apps/' | relative_url }}">Festival Apps</a>
-  <a href="{{ '/guide/' | relative_url }}">User Guide</a>
-  <a href="{{ '/stats/' | relative_url }}">App Stats</a>
-  <a href="{{ '/promoters/' | relative_url }}">Festival Organizers</a>
-  <a href="{{ '/admin/' | relative_url }}">Admin Suite</a>
-  <a href="{{ '/about/' | relative_url }}">About</a>
+  {% assign path = page.url %}
+  <a href="{{ '/' | relative_url }}"{% if path == '/' or path == '/index.html' %} aria-current="page"{% endif %}>Home</a>
+  <a href="{{ '/apps/' | relative_url }}"{% if path contains '/apps/' %} aria-current="page"{% endif %}>Festival Apps</a>
+  <a href="{{ '/guide/' | relative_url }}"{% if path == '/guide/' or path == '/guide.html' %} aria-current="page"{% endif %}>User Guide</a>
+  <a href="{{ '/stats/' | relative_url }}"{% if path contains '/stats/' %} aria-current="page"{% endif %}>App Stats</a>
+  <a href="{{ '/promoters/' | relative_url }}"{% if path contains '/promoters/' %} aria-current="page"{% endif %}>Festival Organizers</a>
+  <a href="{{ '/admin/' | relative_url }}"{% if path contains '/admin/' %} aria-current="page"{% endif %}>Admin Suite</a>
+  <a href="{{ '/about/' | relative_url }}"{% if path contains '/about/' %} aria-current="page"{% endif %}>About</a>
 </nav>
 
 <style>
@@ -19,6 +20,12 @@
   }
   .omf-nav a {
     font-weight: 600;
+  }
+  .omf-nav a[aria-current="page"] {
+    color: #fff;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.28rem;
   }
   .omf-placeholder {
     margin: 1rem 0 1.5rem;

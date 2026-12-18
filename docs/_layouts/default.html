@@ -18,7 +18,8 @@
 
     <header class="page-header{% if page.logo %} has-logo{% endif %}" role="banner">
       {% if page.logo %}
-        <img class="site-logo" src="{{ '/assets/images/open-metal-fest-suite-logo.jpg' | relative_url }}" alt="Open Metal Fest Suite. Open source apps for metal festivals.">
+        <h1 class="visually-hidden">Open Metal Fest Suite</h1>
+        <img class="site-logo" src="{{ '/assets/images/open-metal-fest-suite-logo.jpg' | relative_url }}" alt="">
       {% elsif page.icon %}
         <div class="project-heading">
           <img class="project-icon" src="{{ page.icon | relative_url }}" alt="">
@@ -31,7 +32,6 @@
         <h1 class="project-name">{{ page.title | default: site.title }}</h1>
         <h2 class="project-tagline">{{ page.description | default: site.description }}</h2>
       {% endif %}
-      <a href="https://github.com/rondorn/70K-Bands" class="btn">View on GitHub</a>
     </header>
 
     <main id="content" class="main-content" role="main">
@@ -45,7 +45,7 @@
           <a href="{{ '/guide/' | relative_url }}">User guide</a>
           <a href="{{ '/privacy/' | relative_url }}">Privacy</a>
           <a href="https://www.facebook.com/profile.php?id=61590759520718">Facebook</a>
-          <a href="https://github.com/rondorn/70K-Bands">GitHub</a>
+          <a href="https://github.com/rondorn/70K-Bands">View on GitHub</a>
         </span>
       </footer>
     </main>

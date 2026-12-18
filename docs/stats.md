@@ -7,7 +7,7 @@ permalink: /stats/
 stats: true
 ---
 
-These are live stats for each Open Metal Fest Suite app, compiled twice a day. These stats represent a 30-day window. App usage tends to peak during the festival and go up and down depending on announcements and other activities that keep users engaged.
+These are live stats for each Open Metal Fest Suite app, compiled twice a day from live app data. The Reports view in the admin app uses this same compilation. These stats represent a 30-day window. App usage tends to peak during the festival and go up and down depending on announcements and other activities that keep users engaged.
 
 <p class="omf-actions">
   <a class="btn" href="#70k">70K Bands</a>
