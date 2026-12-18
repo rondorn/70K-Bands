@@ -77,7 +77,7 @@ Maintaining festival information does not require modifying source code or build
 
 Data entry for both artists and the schedule has been designed to be as easy as possible, and to reduce mistakes.
 
-To add an artist, enter the name and choose **Discover**. The admin app looks that name up on Metal Archives and MusicBrainz. If there is one match, the artist details are filled in automatically. The description and the festival day are left for you to add. If several artists share the name, you get a list of possible matches, with each band's logo, city, country, and genre, so you can choose the correct one.
+To add an artist, enter the name and choose **Discover**. The admin app looks that name up on Metal Archives, Bandcamp, and MusicBrainz at the same time. If there is one match, the artist details are filled in automatically. The description and the festival day are left for you to add. If several artists share the name, you get a list of possible matches, with each band's logo, city, country, and genre, so you can choose the correct one. Metal Archives is preferred, then Bandcamp, then MusicBrainz.
 
 ## How the Project Works
 

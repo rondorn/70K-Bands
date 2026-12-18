@@ -52,10 +52,25 @@ String theAudioDbImageUrl(String raw) {
   return uri.replace(scheme: 'https').toString();
 }
 
-/// TheAudioDB logo for a MusicBrainz artist id.
+/// First artist from a `search.php` payload, or null when the list is empty.
+///
+/// The free key returns one artist. [logoUrl] is `strArtistLogo`, then
+/// `strArtistClearart`, or empty when neither is a TheAudioDB image.
+({String name, String logoUrl})? theAudioDbSearchArtist(Map payload) {
+  final artists = payload['artists'];
+  if (artists is! List || artists.isEmpty) return null;
+  final artist = artists.first;
+  if (artist is! Map) return null;
+  final name = (artist['strArtist'] ?? '').toString().trim();
+  if (name.isEmpty) return null;
+  return (name: name, logoUrl: theAudioDbLogoUrl({'artists': [artist]}));
+}
+
+/// TheAudioDB logo for a MusicBrainz artist id, or by artist name.
 ///
 /// Uses the free test key. A miss, a rate limit, or a transport error
-/// returns empty so the caller can keep the album cover.
+/// returns empty so the caller can keep the album cover. The name search
+/// does not check that the returned artist is the band that was asked for.
 class TheAudioDb {
   const TheAudioDb._();
 
@@ -67,25 +82,49 @@ class TheAudioDb {
     if (!_mbidPattern.hasMatch(id) || !_apiKeyPattern.hasMatch(key)) {
       return '';
     }
+    final payload = await _getJson(
+      Uri.https('www.theaudiodb.com', '/api/v1/json/$key/artist-mb.php', {
+        'i': id,
+      }),
+    );
+    if (payload == null) return '';
+    return theAudioDbLogoUrl(payload);
+  }
+
+  /// `search.php?s=` for [name]. Null when the name is blank or the call fails.
+  static Future<({String name, String logoUrl})?> searchArtist(
+    String name,
+  ) async {
+    final query = name.trim();
+    final key = theAudioDbApiKey();
+    if (query.isEmpty || !_apiKeyPattern.hasMatch(key)) return null;
+    final payload = await _getJson(
+      Uri.https('www.theaudiodb.com', '/api/v1/json/$key/search.php', {
+        's': query,
+      }),
+    );
+    if (payload == null) return null;
+    return theAudioDbSearchArtist(payload);
+  }
+
+  static Future<Map<String, dynamic>?> _getJson(Uri uri) async {
     try {
       await _pacer.waitTurn();
       final resp = await http
           .get(
-            Uri.https('www.theaudiodb.com', '/api/v1/json/$key/artist-mb.php', {
-              'i': id,
-            }),
-            headers: {
+            uri,
+            headers: const {
               'Accept': 'application/json',
               'User-Agent': kMusicBrainzUserAgent,
             },
           )
           .timeout(const Duration(seconds: 15));
-      if (resp.statusCode < 200 || resp.statusCode >= 300) return '';
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
       final payload = jsonDecode(resp.body);
-      if (payload is! Map) return '';
-      return theAudioDbLogoUrl(payload);
+      if (payload is! Map) return null;
+      return Map<String, dynamic>.from(payload);
     } catch (_) {
-      return '';
+      return null;
     }
   }
 }

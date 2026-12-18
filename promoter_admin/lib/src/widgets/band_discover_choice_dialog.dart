@@ -14,6 +14,7 @@ Future<BandDiscoverChoice?> showBandDiscoverChoiceDialog({
   required List<BandDiscoverChoice> choices,
   String warning = '',
   Stream<BandDiscoverChoice>? coverUpdates,
+  Stream<String>? warningUpdates,
 }) {
   return showDialog<BandDiscoverChoice>(
     context: context,
@@ -22,6 +23,7 @@ Future<BandDiscoverChoice?> showBandDiscoverChoiceDialog({
       choices: choices,
       warning: warning,
       coverUpdates: coverUpdates,
+      warningUpdates: warningUpdates,
     ),
   );
 }
@@ -33,6 +35,7 @@ class BandDiscoverChoiceDialog extends StatefulWidget {
     required this.choices,
     this.warning = '',
     this.coverUpdates,
+    this.warningUpdates,
     this.loadLogo,
   });
 
@@ -42,6 +45,9 @@ class BandDiscoverChoiceDialog extends StatefulWidget {
 
   /// MusicBrainz rows with a cover filled in after the dialog opened.
   final Stream<BandDiscoverChoice>? coverUpdates;
+
+  /// A warning that arrives after the dialog is open, such as a MusicBrainz miss.
+  final Stream<String>? warningUpdates;
 
   /// Replaces the network fetch. Tests use this to count reloads.
   final Future<Uint8List?> Function(String url)? loadLogo;
@@ -53,7 +59,9 @@ class BandDiscoverChoiceDialog extends StatefulWidget {
 
 class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
   late List<BandDiscoverChoice> _choices;
+  late String _warning;
   StreamSubscription<BandDiscoverChoice>? _covers;
+  StreamSubscription<String>? _warnings;
   final _logos = _ChooserLogoMemory();
   final _scroll = ScrollController();
 
@@ -61,7 +69,16 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
   void initState() {
     super.initState();
     _choices = List<BandDiscoverChoice>.of(widget.choices);
+    _warning = widget.warning;
     _covers = widget.coverUpdates?.listen(_onCover, onError: (_) {});
+    _warnings = widget.warningUpdates?.listen((text) {
+      if (!mounted) return;
+      final next = text.trim();
+      if (next.isEmpty) return;
+      setState(() {
+        _warning = _warning.trim().isEmpty ? next : '$_warning $next';
+      });
+    });
     for (final choice in _choices) {
       _rememberLogo(choice.logoUrl);
     }
@@ -108,6 +125,7 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
   @override
   void dispose() {
     unawaited(_covers?.cancel() ?? Future<void>.value());
+    unawaited(_warnings?.cancel() ?? Future<void>.value());
     _scroll.dispose();
     _logos.clear();
     super.dispose();
@@ -115,8 +133,6 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final maCount = _choices.where((c) => c.source != 'musicbrainz').length;
-    final mbCount = _choices.length - maCount;
     final height = MediaQuery.sizeOf(context).height * 0.62;
     return AlertDialog(
       backgroundColor: AppColors.panel,
@@ -128,14 +144,13 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Metal Archives $maCount, MusicBrainz $mbCount. '
-              'Pick the booked band.',
+              bandDiscoverChoiceSummary(_choices),
               style: const TextStyle(color: AppColors.label, fontSize: 13),
             ),
-            if (widget.warning.trim().isNotEmpty) ...[
+            if (_warning.trim().isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                widget.warning.trim(),
+                _warning.trim(),
                 style: const TextStyle(color: Color(0xFFFFB86B), fontSize: 13),
               ),
             ],
@@ -151,6 +166,8 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
                   final choice = _choices[index];
                   final id = choice.musicBrainzUrl.isNotEmpty
                       ? choice.musicBrainzUrl
+                      : choice.bandcampUrl.isNotEmpty
+                      ? choice.bandcampUrl
                       : choice.metalArchivesUrl;
                   return _ChoiceCard(
                     key: ValueKey(id.isEmpty ? '$index-${choice.name}' : id),

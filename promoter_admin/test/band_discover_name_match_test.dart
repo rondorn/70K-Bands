@@ -25,6 +25,11 @@ void main() {
       expect(bandNamesEqualForDiscover('Señor', 'Senor'), isTrue);
       expect(bandNamesEqualForDiscover('El Niño', 'El Nino'), isTrue);
       expect(bandNamesEqualForDiscover('  Vreid ', 'Vreid'), isTrue);
+      expect(bandNamesEqualForDiscover('Satan', 'SATAN!'), isTrue);
+      expect(bandNamesEqualForDiscover('Satan', 'Satan.'), isTrue);
+      expect(bandNamesEqualForDiscover('Satàn', 'Satan'), isTrue);
+      expect(bandNamesEqualForDiscover('A\u0303', 'A'), isTrue);
+      expect(bandNamesEqualForDiscover('A.C./D.C.', 'ACDC'), isTrue);
     });
 
     test('does not fuzzy-match different spelling or spacing', () {
@@ -33,6 +38,8 @@ void main() {
       expect(bandNamesEqualForDiscover('Exhumed', 'The Exhumed'), isFalse);
       expect(bandNamesEqualForDiscover('Exhumed', 'Exumed'), isFalse);
       expect(bandNamesEqualForDiscover('Señor', 'Senora'), isFalse);
+      expect(bandNamesEqualForDiscover("Satan's Hallow", 'Satan'), isFalse);
+      expect(bandNamesEqualForDiscover('Satane', 'Satan'), isFalse);
     });
   });
 
@@ -279,6 +286,7 @@ void main() {
     test('searches the typed name once when folding only changes case', () {
       expect(musicBrainzSearchQueries('Lockjaw'), ['Lockjaw']);
       expect(musicBrainzSearchQueries('Gürschach'), ['Gürschach', 'gurschach']);
+      expect(musicBrainzSearchQueries('SATAN!'), ['SATAN!', 'satan']);
     });
 
     test('retries MusicBrainz 503 and stops on other statuses', () {
@@ -287,7 +295,31 @@ void main() {
         const Duration(seconds: 1),
       );
       expect(
-        musicBrainzRetryDelay(statusCode: 503, retryAfter: '1', attempt: 2),
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: '12', attempt: 0),
+        const Duration(seconds: 12),
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: '90', attempt: 0),
+        const Duration(seconds: 15),
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: null, attempt: 0),
+        const Duration(seconds: 5),
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: null, attempt: 1),
+        const Duration(seconds: 10),
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: null, attempt: 2),
+        isNull,
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 502, retryAfter: null, attempt: 0),
+        const Duration(seconds: 5),
+      );
+      expect(
+        musicBrainzRetryDelay(statusCode: 503, retryAfter: '1', attempt: 3),
         isNull,
       );
       expect(
@@ -409,6 +441,65 @@ void main() {
       expect(
         identical(applyDiscoverCoverUpdate(original, ma), original),
         isTrue,
+      );
+      final added = applyDiscoverCoverUpdate(const [ma], mb);
+      expect(added, hasLength(2));
+      expect(added.last.musicBrainzUrl, mb.musicBrainzUrl);
+      const bandcamp = BandDiscoverChoice(
+        name: 'Satan',
+        source: 'bandcamp',
+        city: 'Newcastle upon Tyne',
+        country: 'United Kingdom',
+        logoUrl: 'https://f4.bcbits.com/img/album.jpg',
+        bandcampUrl: 'https://satanuk.bandcamp.com',
+      );
+      const newcastleMb = BandDiscoverChoice(
+        name: 'Satan',
+        source: 'musicbrainz',
+        city: 'Newcastle upon Tyne',
+        country: 'United Kingdom',
+        musicBrainzUrl:
+            'https://musicbrainz.org/artist/ee2c4239-6a04-492a-a157-1382837962db',
+      );
+      final linked = applyDiscoverCoverUpdate([bandcamp], newcastleMb);
+      expect(linked, hasLength(1));
+      expect(linked.single.source, 'bandcamp');
+      expect(linked.single.musicBrainzUrl, newcastleMb.musicBrainzUrl);
+      expect(linked.single.logoUrl, contains('album.jpg'));
+      expect(
+        preferredBandcampLogo(
+          'https://www.theaudiodb.com/images/logo.png',
+          bandcamp.logoUrl,
+        ),
+        'https://www.theaudiodb.com/images/logo.png',
+      );
+      expect(
+        preferredBandcampLogo('', bandcamp.logoUrl),
+        bandcamp.logoUrl,
+      );
+      expect(
+        bandcampLogoFromAudioDbSearch(
+          bandName: 'GREEN JELLY',
+          returnedName: 'Green Jelly',
+          logoUrl: 'https://www.theaudiodb.com/images/media/artist/logo/g.png',
+        ),
+        contains('logo/g.png'),
+      );
+      expect(
+        bandcampLogoFromAudioDbSearch(
+          bandName: 'Satan',
+          returnedName: "Satan's Hallow",
+          logoUrl: 'https://www.theaudiodb.com/images/media/artist/logo/s.png',
+        ),
+        isEmpty,
+      );
+      expect(
+        bandcampLogoFromAudioDbSearch(
+          bandName: 'Green Jelly',
+          returnedName: 'Green Jelly',
+          logoUrl: '',
+        ),
+        isEmpty,
       );
     });
   });

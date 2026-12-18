@@ -175,12 +175,12 @@ See the Testing lineup (band, country, genre, day, noteworthy). Use **Refresh** 
 
 ### Add a band
 
-**Discover** automatically looks up information from Metal Archives and MusicBrainz, so you usually don’t have to type anything except the band name. That is the normal way to add artists (the **Discover** button sits under **Artist name**).
+**Discover** automatically looks up information from Metal Archives, Bandcamp, and MusicBrainz, so you usually don’t have to type anything except the band name. That is the normal way to add artists (the **Discover** button sits under **Artist name**).
 
 1. **Add artist**.
 2. Type the **band name** and click **Discover**.
 3. If fields fill in automatically, **check that it’s the right band**.
-4. If several bands share that name, a window lists the Metal Archives and MusicBrainz matches with logo, city, country, and genre. Pick the booked band, or **None of the above** and fill the form yourself.
+4. If several bands share that name, a window lists the Metal Archives, Bandcamp, and MusicBrainz matches with logo, city, country, and genre. Metal Archives is listed first, then Bandcamp, then MusicBrainz. Pick the booked band, or **None of the above** and fill the form yourself.
 5. If you get **no usable results**, ask the band for details or do public research and fill the form yourself.
 6. Review every field. You may **edit, replace, clear, or add** any detail whenever you think it needs fixing (name, links, country, genre, day, noteworthy, and so on). Discover is a starting point, not the final word.
 7. Optional — at the **bottom** of the form, check **Add description** and write the band blurb (see [Descriptions while you add or edit a band](#descriptions-while-you-add-or-edit-a-band)).

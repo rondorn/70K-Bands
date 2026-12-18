@@ -594,7 +594,7 @@ class _BandsSectionState extends State<BandsSection> {
     if (ma.isEmpty && mb.isEmpty && band.isEmpty) {
       setState(() {
         _discoverStatus =
-            'Enter a Metal Archives URL, MusicBrainz URL, or band name.';
+            'Enter a Metal Archives URL, Bandcamp URL, MusicBrainz URL, or band name.';
         _discoverWarnings = null;
         _discoverPickListUrl = null;
         _discoverPickListLabel = null;
@@ -613,7 +613,8 @@ class _BandsSectionState extends State<BandsSection> {
       } else if (mb.isNotEmpty) {
         _discoverStatus = 'Querying MusicBrainz…';
       } else {
-        _discoverStatus = 'Searching Metal Archives and MusicBrainz…';
+        _discoverStatus =
+            'Searching Metal Archives, Bandcamp, and MusicBrainz…';
       }
     });
     try {
@@ -636,6 +637,7 @@ class _BandsSectionState extends State<BandsSection> {
             choices: result.choices,
             warning: result.warnings.join(' '),
             coverUpdates: result.coverUpdates,
+            warningUpdates: result.warningUpdates,
           );
         } finally {
           result.cancelCoverPreview();
@@ -665,16 +667,24 @@ class _BandsSectionState extends State<BandsSection> {
           _discoverPickListLabel = null;
         });
         final picked = await _discover.discover(
-          metalArchivesUrl: selected.source == 'musicbrainz'
-              ? ''
-              : selected.metalArchivesUrl,
+          metalArchivesUrl: selected.source == 'metal_archives'
+              ? selected.metalArchivesUrl
+              : '',
+          bandcampUrl: selected.source == 'bandcamp'
+              ? selected.bandcampUrl
+              : '',
           musicBrainzUrl: selected.source == 'musicbrainz'
               ? selected.musicBrainzUrl
               : '',
           bandName: selected.name,
         );
         if (!mounted) return;
-        if ((picked.data['imageUrl'] ?? '').trim().isEmpty &&
+        if (selected.source == 'bandcamp' &&
+            selected.logoUrl.trim().isNotEmpty) {
+          // The chooser logo is TheAudioDB when that service had one, and
+          // the Bandcamp picture otherwise. The page image is often album art.
+          picked.data['imageUrl'] = _schemeStrippedImage(selected.logoUrl);
+        } else if ((picked.data['imageUrl'] ?? '').trim().isEmpty &&
             selected.logoUrl.trim().isNotEmpty) {
           picked.data['imageUrl'] = _schemeStrippedImage(selected.logoUrl);
         }
@@ -1036,137 +1046,133 @@ class _BandsSectionState extends State<BandsSection> {
                               viewportWidth: constraints.maxWidth,
                               duoPortrait: duoPortrait,
                               child: DataTable(
-                                    columnSpacing: 14,
-                                    horizontalMargin: 8,
-                                    headingRowHeight: 40,
-                                    dataRowMinHeight: 40,
-                                    dataRowMaxHeight: adminTableRowHeight,
-                                    dividerThickness: 1,
-                                    border: TableBorder(
-                                      horizontalInside: BorderSide(
-                                        color: AppColors.panelBorder.withValues(
-                                          alpha: 0.85,
-                                        ),
-                                      ),
-                                      verticalInside: BorderSide(
-                                        color: AppColors.panelBorder.withValues(
-                                          alpha: 0.55,
-                                        ),
-                                      ),
+                                columnSpacing: 14,
+                                horizontalMargin: 8,
+                                headingRowHeight: 40,
+                                dataRowMinHeight: 40,
+                                dataRowMaxHeight: adminTableRowHeight,
+                                dividerThickness: 1,
+                                border: TableBorder(
+                                  horizontalInside: BorderSide(
+                                    color: AppColors.panelBorder.withValues(
+                                      alpha: 0.85,
                                     ),
-                                    headingRowColor: WidgetStateProperty.all(
-                                      const Color(0xFF222222),
-                                    ),
-                                    columns: [
-                                      DataColumn(
-                                        columnWidth: adminTableWideFlexColumn,
-                                        label: Text('Band'),
-                                      ),
-                                      if (!duoPortrait)
-                                        DataColumn(
-                                          columnWidth: adminTableFlexColumn,
-                                          label: const Text('Country'),
-                                        ),
-                                      if (!duoPortrait)
-                                        DataColumn(
-                                          columnWidth: adminTableWideFlexColumn,
-                                          label: Text('Genre'),
-                                        ),
-                                      DataColumn(
-                                        columnWidth: duoPortrait
-                                            ? adminTableShortDayColumn
-                                            : adminTableFlexColumn,
-                                        label: Text('Day'),
-                                      ),
-                                      if (!duoPortrait)
-                                        DataColumn(
-                                          columnWidth: adminTableWideFlexColumn,
-                                          label: const Text('Noteworthy'),
-                                        ),
-                                      DataColumn(
-                                        columnWidth: adminTableActionsColumn,
-                                        label: adminTableActionsHeading(),
-                                      ),
-                                    ],
-                                    rows: [
-                                      for (final i in order)
-                                        DataRow(
-                                          cells: [
-                                            DataCell(
-                                              adminTableText(_bands[i].name),
-                                            ),
-                                            if (!duoPortrait)
-                                              DataCell(
-                                                adminTableText(
-                                                  _bands[i].country,
-                                                ),
-                                              ),
-                                            if (!duoPortrait)
-                                              DataCell(
-                                                adminTableText(_bands[i].genre),
-                                              ),
-                                            DataCell(
-                                              adminTableText(
-                                                DayDateAlignment.displayDayTokens(
-                                                  _bands[i].day,
-                                                  preferredOrder: _approvedDays,
-                                                ),
-                                                maxLines: duoPortrait ? 1 : null,
-                                                overflow: duoPortrait
-                                                    ? TextOverflow.ellipsis
-                                                    : null,
-                                              ),
-                                            ),
-                                            if (!duoPortrait)
-                                              DataCell(
-                                                adminTableText(
-                                                  _bands[i].noteworthy,
-                                                ),
-                                              ),
-                                            DataCell(
-                                              adminTableActionsCell([
-                                                OutlinedButton(
-                                                  style: OutlinedButton.styleFrom(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 8,
-                                                        ),
-                                                    minimumSize: Size.zero,
-                                                    tapTargetSize:
-                                                        MaterialTapTargetSize
-                                                            .shrinkWrap,
-                                                  ),
-                                                  onPressed:
-                                                      !_canEdit || _saving
-                                                      ? null
-                                                      : () => _startEdit(i),
-                                                  child: const Text('Edit'),
-                                                ),
-                                                OutlinedButton(
-                                                  style: OutlinedButton.styleFrom(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 8,
-                                                        ),
-                                                    minimumSize: Size.zero,
-                                                    tapTargetSize:
-                                                        MaterialTapTargetSize
-                                                            .shrinkWrap,
-                                                  ),
-                                                  onPressed:
-                                                      !_canEdit || _saving
-                                                      ? null
-                                                      : () => _deleteBand(i),
-                                                  child: const Text('Delete'),
-                                                ),
-                                              ]),
-                                            ),
-                                          ],
-                                        ),
-                                    ],
                                   ),
+                                  verticalInside: BorderSide(
+                                    color: AppColors.panelBorder.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                  ),
+                                ),
+                                headingRowColor: WidgetStateProperty.all(
+                                  const Color(0xFF222222),
+                                ),
+                                columns: [
+                                  DataColumn(
+                                    columnWidth: adminTableWideFlexColumn,
+                                    label: Text('Band'),
+                                  ),
+                                  if (!duoPortrait)
+                                    DataColumn(
+                                      columnWidth: adminTableFlexColumn,
+                                      label: const Text('Country'),
+                                    ),
+                                  if (!duoPortrait)
+                                    DataColumn(
+                                      columnWidth: adminTableWideFlexColumn,
+                                      label: Text('Genre'),
+                                    ),
+                                  DataColumn(
+                                    columnWidth: duoPortrait
+                                        ? adminTableShortDayColumn
+                                        : adminTableFlexColumn,
+                                    label: Text('Day'),
+                                  ),
+                                  if (!duoPortrait)
+                                    DataColumn(
+                                      columnWidth: adminTableWideFlexColumn,
+                                      label: const Text('Noteworthy'),
+                                    ),
+                                  DataColumn(
+                                    columnWidth: adminTableActionsColumn,
+                                    label: adminTableActionsHeading(),
+                                  ),
+                                ],
+                                rows: [
+                                  for (final i in order)
+                                    DataRow(
+                                      cells: [
+                                        DataCell(
+                                          adminTableText(_bands[i].name),
+                                        ),
+                                        if (!duoPortrait)
+                                          DataCell(
+                                            adminTableText(_bands[i].country),
+                                          ),
+                                        if (!duoPortrait)
+                                          DataCell(
+                                            adminTableText(_bands[i].genre),
+                                          ),
+                                        DataCell(
+                                          adminTableText(
+                                            DayDateAlignment.displayDayTokens(
+                                              _bands[i].day,
+                                              preferredOrder: _approvedDays,
+                                            ),
+                                            maxLines: duoPortrait ? 1 : null,
+                                            overflow: duoPortrait
+                                                ? TextOverflow.ellipsis
+                                                : null,
+                                          ),
+                                        ),
+                                        if (!duoPortrait)
+                                          DataCell(
+                                            adminTableText(
+                                              _bands[i].noteworthy,
+                                            ),
+                                          ),
+                                        DataCell(
+                                          adminTableActionsCell([
+                                            OutlinedButton(
+                                              style: OutlinedButton.styleFrom(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8,
+                                                    ),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed: !_canEdit || _saving
+                                                  ? null
+                                                  : () => _startEdit(i),
+                                              child: const Text('Edit'),
+                                            ),
+                                            OutlinedButton(
+                                              style: OutlinedButton.styleFrom(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8,
+                                                    ),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed: !_canEdit || _saving
+                                                  ? null
+                                                  : () => _deleteBand(i),
+                                              child: const Text('Delete'),
+                                            ),
+                                          ]),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -1345,7 +1351,10 @@ class _BandsSectionState extends State<BandsSection> {
                   ],
                   const HintText(
                     'Standard: type the band name, click Discover, then verify. '
-                    'If several bands share that name, pick one from the list '
+                    'Discover checks Metal Archives, Bandcamp, and MusicBrainz '
+                    'at the same time. If several bands share that name, the '
+                    'list puts Metal Archives first, then Bandcamp, then '
+                    'MusicBrainz. Pick one from the list '
                     '(logo, city, country, and genre), or choose None of the '
                     'above and fill the form yourself. You can always edit or '
                     'replace any field by hand.',

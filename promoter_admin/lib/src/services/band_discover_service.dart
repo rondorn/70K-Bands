@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:promoter_admin/src/services/bandcamp_lookup.dart';
 import 'package:promoter_admin/src/services/discover_timing.dart';
 import 'package:promoter_admin/src/services/theaudiodb.dart';
 import 'package:promoter_admin/src/services/location_parse.dart';
@@ -15,11 +16,12 @@ import 'package:promoter_admin/src/services/windows_system_http.dart';
 /// Default number of Discover lookups in flight.
 ///
 /// Metal Archives page loads use 2 on Mac and 1 on iOS/Windows. MusicBrainz
-/// stays under its own one-request-per-second average via [RequestPacer].
+/// and Bandcamp each keep their own pace via [RequestPacer]. The three
+/// searches start together; one service's wait does not hold the others.
 /// After the chooser opens, each row tries a logo first and then an album cover.
 const int kDiscoverLookupConcurrency = 3;
 
-/// Band discovery from Metal Archives and/or MusicBrainz (parity with web portal).
+/// Band discovery from Metal Archives, Bandcamp, and MusicBrainz.
 class BandDiscoverService {
   /// Shared Apple URLSession client for MA HTML only (approved UA).
   http.Client? _htmlClient;
@@ -39,11 +41,33 @@ class BandDiscoverService {
   );
 
   /// MusicBrainz allows an average of one request per second from an IP.
-  /// Crossing that makes it reject every later call with HTTP 503 until the
-  /// average falls. 1.5 seconds stays under that average, including a retry.
+  /// Crossing that, or a busy server, rejects the call with HTTP 503 until
+  /// the average falls. 1.5 seconds stays under the limit on a normal run.
   static const kMusicBrainzMinGap = Duration(milliseconds: 1500);
 
+  /// Bandcamp publishes no per-IP quota. This gap only spaces Bandcamp
+  /// calls (search, artist page, music page) so they do not burst.
+  static const kBandcampMinGap = Duration(milliseconds: 750);
+
   final _mbPacer = RequestPacer(kMusicBrainzMinGap);
+  final _bcPacer = RequestPacer(kBandcampMinGap);
+
+  /// Bumped when a new Discover starts so an older MusicBrainz retry is not sent.
+  int _mbEpoch = 0;
+
+  /// This search no longer needs MusicBrainz, or the chooser was closed.
+  bool _mbCancel = false;
+
+  void Function()? _cancelPreview;
+
+  void _stopPriorMusicBrainz() {
+    _mbEpoch++;
+    final cancel = _cancelPreview;
+    _cancelPreview = null;
+    cancel?.call();
+    // cancel() marks the previous search finished. The new search starts clean.
+    _mbCancel = false;
+  }
 
   /// Shared WebView fetches must stay one at a time (a second iOS load
   /// cancels the first). Mac HTTP can do two before Metal Archives 429s.
@@ -59,19 +83,23 @@ class BandDiscoverService {
   Future<DiscoverResult> discover({
     String metalArchivesUrl = '',
     String musicBrainzUrl = '',
+    String bandcampUrl = '',
     String bandName = '',
   }) async {
+    _stopPriorMusicBrainz();
     final timing = DiscoverTiming();
     _timing = timing;
     timing.event(
       'start name="${bandName.trim()}" '
       'platform=${Platform.operatingSystem} '
-      'ma="${metalArchivesUrl.trim()}" mb="${musicBrainzUrl.trim()}"',
+      'ma="${metalArchivesUrl.trim()}" bc="${bandcampUrl.trim()}" '
+      'mb="${musicBrainzUrl.trim()}"',
     );
     try {
       final result = await _discoverOnce(
         metalArchivesUrl: metalArchivesUrl,
         musicBrainzUrl: musicBrainzUrl,
+        bandcampUrl: bandcampUrl,
         bandName: bandName,
       );
       // Picture lookups keep logging after the chooser opens. They end the
@@ -93,6 +121,7 @@ class BandDiscoverService {
   Future<DiscoverResult> _discoverOnce({
     String metalArchivesUrl = '',
     String musicBrainzUrl = '',
+    String bandcampUrl = '',
     String bandName = '',
   }) async {
     final warnings = <String>[];
@@ -101,18 +130,27 @@ class BandDiscoverService {
 
     var maUrl = metalArchivesUrl.trim();
     var mbUrl = musicBrainzUrl.trim();
+    var bcUrl = bandcampUrl.trim();
     final inputName = bandName.trim();
 
     if (maUrl.isNotEmpty && _mbArtistUrl.hasMatch(maUrl) && mbUrl.isEmpty) {
       mbUrl = maUrl;
       maUrl = '';
     }
+    if (canonicalBandcampArtistUrl(maUrl) != null) {
+      bcUrl = maUrl;
+      maUrl = '';
+    }
+    if (canonicalBandcampArtistUrl(mbUrl) != null) {
+      bcUrl = mbUrl;
+      mbUrl = '';
+    }
 
     // Name-only: one clear band fills in. Several exact names open the chooser.
-    if (maUrl.isEmpty && mbUrl.isEmpty) {
+    if (maUrl.isEmpty && mbUrl.isEmpty && bcUrl.isEmpty) {
       if (inputName.isEmpty) {
         return DiscoverResult.fail(
-          'Enter a Metal Archives URL, MusicBrainz URL, or band name.',
+          'Enter a Metal Archives URL, Bandcamp URL, MusicBrainz URL, or band name.',
           warnings,
         );
       }
@@ -135,6 +173,29 @@ class BandDiscoverService {
         });
         warnings.addAll(ma.warnings);
         sources.add('metal_archives');
+      } catch (e) {
+        warnings.add(e.toString());
+      }
+    }
+
+    // Bandcamp fills gaps after Metal Archives. A pasted Bandcamp URL is not
+    // used as a silent follow-up when the user only gave another site's URL.
+    if (bcUrl.isNotEmpty) {
+      try {
+        final bc = await _fromBandcamp(
+          bcUrl,
+          inputName.isNotEmpty ? inputName : (data['bandName'] ?? ''),
+        );
+        if (data.isEmpty) {
+          data.addAll({
+            for (final e in bc.data.entries)
+              if (e.value.trim().isNotEmpty) e.key: e.value,
+          });
+        } else {
+          _mergeMissing(data, bc.data);
+        }
+        warnings.addAll(bc.warnings);
+        sources.add('bandcamp');
       } catch (e) {
         warnings.add(e.toString());
       }
@@ -168,9 +229,12 @@ class BandDiscoverService {
   Future<DiscoverResult> _discoverByExactName(String name) async {
     final warnings = <String>[];
 
-    // Different hosts: search both at once, then keep MusicBrainz optional.
-    _time('name search "$name" — Metal Archives and MusicBrainz together');
+    // Different hosts: start all three searches now. Each service waits on
+    // its own limiter, so a MusicBrainz gap does not hold Bandcamp or
+    // Metal Archives.
+    _time('name search "$name" — Metal Archives, Bandcamp, and MusicBrainz');
     final maStarted = DateTime.now();
+    final bcStarted = DateTime.now();
     final mbStarted = DateTime.now();
     final maFuture = () async {
       try {
@@ -188,9 +252,30 @@ class BandDiscoverService {
         rethrow;
       }
     }();
+    final bcFuture = () async {
+      try {
+        final hits = await _searchBandcampExact(name);
+        _time(
+          'Bandcamp search hits=${hits.length}',
+          took: DateTime.now().difference(bcStarted),
+        );
+        return hits;
+      } catch (e) {
+        _time(
+          'Bandcamp search failed ($e)',
+          took: DateTime.now().difference(bcStarted),
+        );
+        rethrow;
+      }
+    }();
+    final epoch = _mbEpoch;
+    bool stop() => epoch != _mbEpoch || _mbCancel;
     final mbFuture = () async {
       try {
-        final artists = await _searchMusicBrainzExactArtists(name);
+        final artists = await _searchMusicBrainzExactArtists(
+          name,
+          abandon: stop,
+        );
         _time(
           'MusicBrainz search artists=${artists.length}',
           took: DateTime.now().difference(mbStarted),
@@ -205,15 +290,51 @@ class BandDiscoverService {
       }
     }();
 
-    List<MaBandSearchHit> maHits;
+    List<MaBandSearchHit> maHits = const [];
+    Object? maSearchError;
     try {
       maHits = await maFuture;
     } catch (e) {
-      await mbFuture.then((_) {}, onError: (_) {});
-      return DiscoverResult.fail(
-        'Metal Archives search failed ($e). Try again, or paste a band URL.',
-        warnings,
+      maSearchError = e;
+    }
+
+    List<BandcampSearchHit> bcHits = const [];
+    Object? bcSearchError;
+    try {
+      bcHits = await bcFuture;
+    } catch (e) {
+      bcSearchError = e;
+    }
+
+    if (maSearchError != null) {
+      warnings.add('Metal Archives search failed ($maSearchError).');
+    }
+    if (bcSearchError != null) {
+      warnings.add('Bandcamp search failed ($bcSearchError).');
+    }
+
+    // Metal Archives or Bandcamp already has rows. Open on those and let
+    // MusicBrainz catch up. One clear band fills now and does not keep polling.
+    if (maHits.isNotEmpty || bcHits.isNotEmpty) {
+      final early = await _nameChoices(
+        maHits: maHits,
+        bcHits: bcHits,
+        mbArtists: const [],
+        warnings: warnings,
       );
+      if (early.length >= 2) {
+        return _chooserWhileMusicBrainzLoads(
+          choices: early,
+          warnings: warnings,
+          musicBrainz: mbFuture,
+          epoch: epoch,
+        );
+      }
+      if (early.length == 1) {
+        _mbCancel = true;
+        unawaited(mbFuture.then((_) {}, onError: (_) {}));
+        return _discoverFromChoice(early.single, name, warnings);
+      }
     }
 
     List<Map<String, dynamic>> mbArtists = const [];
@@ -221,46 +342,56 @@ class BandDiscoverService {
     try {
       mbArtists = await mbFuture;
     } catch (e) {
-      mbSearchError = e;
-    }
-
-    if (maHits.isEmpty && mbSearchError != null) {
-      return DiscoverResult.fail(
-        'No exact match on Metal Archives, and MusicBrainz lookup failed'
-        ' ($mbSearchError). Paste a band URL, or try again.',
-        warnings,
-      );
-    }
-
-    if (maHits.isEmpty && mbArtists.isEmpty) {
-      return DiscoverResult.fail(
-        '"$name" does not appear to exist on Metal Archives or MusicBrainz '
-        '(tight name match: case and accents like ü/u may differ). '
-        'Check the spelling, or paste a Metal Archives / MusicBrainz URL.',
-        warnings,
-      );
-    }
-
-    // One Metal Archives band and no other exact-name artist: fill from MA.
-    if (maHits.length == 1 && mbArtists.isEmpty) {
-      if (mbSearchError != null) {
-        warnings.add(
-          'MusicBrainz search failed ($mbSearchError). '
-          'Filled from the only Metal Archives match.',
+      if (stop()) {
+        return DiscoverResult.fail(
+          'Discover was replaced by a newer search.',
+          warnings,
         );
       }
-      return _discoverFromMetalArchivesHit(maHits.first, name, warnings);
+      mbSearchError = e;
+    }
+    if (mbSearchError != null) {
+      warnings.add('MusicBrainz search failed ($mbSearchError).');
     }
 
-    // No Metal Archives band and one MusicBrainz artist: fill from MB.
-    if (maHits.isEmpty && mbArtists.length == 1) {
+    if (maHits.isEmpty && bcHits.isEmpty && mbArtists.isEmpty) {
+      if (maSearchError != null ||
+          bcSearchError != null ||
+          mbSearchError != null) {
+        return DiscoverResult.fail(
+          'No exact match, and a lookup failed. '
+          '${warnings.join(' ')} Paste a band URL, or try again.',
+          warnings,
+        );
+      }
+      return DiscoverResult.fail(
+        '"$name" does not appear to exist on Metal Archives, Bandcamp, or '
+        'MusicBrainz (tight name match: case and accents like ü/u may differ). '
+        'Check the spelling, or paste a page URL.',
+        warnings,
+      );
+    }
+
+    // One site, one band: fill from that site. Metal Archives wins when it
+    // is the only hit. Bandcamp is next. MusicBrainz is last.
+    if (maHits.length == 1 && bcHits.isEmpty && mbArtists.isEmpty) {
+      return _discoverFromMetalArchivesHit(maHits.first, name, warnings);
+    }
+    if (maHits.isEmpty && bcHits.length == 1 && mbArtists.isEmpty) {
+      return _discoverFromBandcamp(
+        bcHits.first.url,
+        name,
+        warnings,
+        genre: bcHits.first.genre,
+      );
+    }
+    if (maHits.isEmpty && bcHits.isEmpty && mbArtists.length == 1) {
       return _discoverFromMusicBrainzArtist(mbArtists.first, name, warnings);
     }
 
-    // One band on each site. If MusicBrainz points at that Metal Archives
-    // page, it is the same act — keep the Metal Archives fill. Otherwise
-    // the booked act may be the MusicBrainz-only artist.
-    if (maHits.length == 1 && mbArtists.length == 1) {
+    // One Metal Archives band and one MusicBrainz artist, with no Bandcamp
+    // row. If MusicBrainz points at that page, keep the Metal Archives fill.
+    if (maHits.length == 1 && mbArtists.length == 1 && bcHits.isEmpty) {
       final sameBand = await _musicBrainzLinksToMetalArchives(
         mbArtists.first,
         maHits.first.url,
@@ -270,41 +401,20 @@ class BandDiscoverService {
       }
     }
 
-    if (mbSearchError != null) {
-      warnings.add(
-        'MusicBrainz search failed ($mbSearchError). '
-        'Only Metal Archives matches are listed.',
-      );
-    }
-
-    _time(
-      'loading choices: Metal Archives pages=${maHits.length} '
-      'MusicBrainz rows=${mbArtists.length}',
-    );
-    // Metal Archives pages are fast. MusicBrainz rows use the search result
-    // immediately. A logo, or an album cover when there is no logo, streams
-    // in after the chooser is open.
-    final maConcurrency = MaWebHtmlFetch.isSupported ? 1 : 2;
-    final maChoices = await mapWithConcurrency(
-      maHits,
-      (hit) => _choiceFromMetalArchivesHit(hit, warnings),
-      concurrency: maConcurrency,
-    );
-    final mbChoices = [
-      for (final artist in mbArtists) bandDiscoverChoiceFromMusicBrainz(artist),
-    ];
-    final choices = combineBandDiscoverChoices(
-      metalArchives: maChoices,
-      musicBrainz: mbChoices,
+    final choices = await _nameChoices(
+      maHits: maHits,
+      bcHits: bcHits,
+      mbArtists: mbArtists,
+      warnings: warnings,
     );
     if (choices.length == 1) {
       return _discoverFromChoice(choices.first, name, warnings);
     }
     if (choices.isEmpty) {
       return DiscoverResult.fail(
-        '"$name" does not appear to exist on Metal Archives or MusicBrainz '
-        '(tight name match: case and accents like ü/u may differ). '
-        'Check the spelling, or paste a Metal Archives / MusicBrainz URL.',
+        '"$name" does not appear to exist on Metal Archives, Bandcamp, or '
+        'MusicBrainz (tight name match: case and accents like ü/u may differ). '
+        'Check the spelling, or paste a page URL.',
         warnings,
       );
     }
@@ -314,22 +424,153 @@ class BandDiscoverService {
             musicBrainzArtistId(choice.musicBrainzUrl) != null)
           choice,
     ];
-    final mbShown = choices
-        .where((choice) => choice.source == 'musicbrainz')
-        .length;
-    _time(
-      'chooser ready: Metal Archives=${maChoices.length} '
-      'MusicBrainz=$mbShown',
-    );
     if (previewChoices.isEmpty) {
       return DiscoverResult.choose(choices, warnings);
     }
     final preview = _startMusicBrainzCoverPreview(previewChoices);
+    _cancelPreview = preview.cancel;
     return DiscoverResult.choose(
       choices,
       warnings,
       coverUpdates: preview.updates,
       cancelCoverPreview: preview.cancel,
+      coverPreviewRunning: true,
+    );
+  }
+
+  Future<List<BandDiscoverChoice>> _nameChoices({
+    required List<MaBandSearchHit> maHits,
+    required List<BandcampSearchHit> bcHits,
+    required List<Map<String, dynamic>> mbArtists,
+    required List<String> warnings,
+  }) async {
+    _time(
+      'loading choices: Metal Archives pages=${maHits.length} '
+      'Bandcamp rows=${bcHits.length} '
+      'MusicBrainz rows=${mbArtists.length}',
+    );
+    final maConcurrency = MaWebHtmlFetch.isSupported ? 1 : 2;
+    final maChoices = await mapWithConcurrency(
+      maHits,
+      (hit) => _choiceFromMetalArchivesHit(hit, warnings),
+      concurrency: maConcurrency,
+    );
+    return combineBandDiscoverChoices(
+      metalArchives: maChoices,
+      bandcamp: [
+        for (final hit in bcHits) bandDiscoverChoiceFromBandcamp(hit),
+      ],
+      musicBrainz: [
+        for (final artist in mbArtists)
+          bandDiscoverChoiceFromMusicBrainz(artist),
+      ],
+    );
+  }
+
+  /// Chooser is already showing Metal Archives and Bandcamp. MusicBrainz
+  /// arrives later. A Bandcamp row that matches one of those artists then
+  /// tries the TheAudioDB logo and keeps its Bandcamp picture if that misses.
+  DiscoverResult _chooserWhileMusicBrainzLoads({
+    required List<BandDiscoverChoice> choices,
+    required List<String> warnings,
+    required Future<List<Map<String, dynamic>>> musicBrainz,
+    required int epoch,
+  }) {
+    final choiceController = StreamController<BandDiscoverChoice>();
+    final warningController = StreamController<String>();
+    var cancelled = false;
+
+    void cancel() {
+      cancelled = true;
+      _mbCancel = true;
+      if (!choiceController.isClosed) choiceController.close();
+      if (!warningController.isClosed) warningController.close();
+    }
+
+    bool stop() => cancelled || epoch != _mbEpoch;
+    _cancelPreview = cancel;
+
+    unawaited(() async {
+      final timing = _timing;
+      try {
+        List<Map<String, dynamic>> artists;
+        try {
+          artists = await musicBrainz;
+        } catch (e) {
+          if (stop()) return;
+          if (!warningController.isClosed) {
+            warningController.add('MusicBrainz search failed ($e).');
+          }
+          return;
+        }
+        if (stop()) return;
+        var shown = [...choices];
+        final freshMb = <BandDiscoverChoice>[];
+        for (final artist in artists) {
+          if (stop()) return;
+          final incoming = bandDiscoverChoiceFromMusicBrainz(artist);
+          final next = applyDiscoverCoverUpdate(shown, incoming);
+          if (identical(next, shown)) continue;
+          final changed = _changedDiscoverChoice(shown, next);
+          shown = next;
+          if (changed == null || choiceController.isClosed) continue;
+          choiceController.add(changed);
+          if (changed.source == 'musicbrainz' &&
+              changed.logoUrl.trim().isEmpty) {
+            freshMb.add(changed);
+          }
+        }
+        if (stop()) return;
+        for (final choice in shown) {
+          if (stop()) return;
+          if (choice.source != 'bandcamp') continue;
+          final mbid = musicBrainzArtistId(choice.musicBrainzUrl);
+          if (mbid == null) continue;
+          final logo = preferredBandcampLogo(
+            await TheAudioDb.logoUrl(mbid),
+            choice.logoUrl,
+          );
+          if (stop() || logo.isEmpty || logo == choice.logoUrl.trim()) {
+            continue;
+          }
+          final pictured = choice.copyWith(logoUrl: _absoluteDiscoverUrl(logo));
+          if (choiceController.isClosed) return;
+          choiceController.add(pictured);
+        }
+        if (stop()) return;
+        await _previewMusicBrainzCovers(
+          freshMb,
+          emit: (choice) {
+            if (!choiceController.isClosed) choiceController.add(choice);
+          },
+          isCancelled: stop,
+        );
+      } finally {
+        if (!choiceController.isClosed) choiceController.close();
+        if (!warningController.isClosed) warningController.close();
+        if (timing != null && epoch == _mbEpoch) _endTiming(timing);
+      }
+    }());
+
+    final maShown = choices
+        .where((choice) => choice.source == 'metal_archives')
+        .length;
+    final mbShown = choices
+        .where((choice) => choice.source == 'musicbrainz')
+        .length;
+    final bcShown = choices
+        .where((choice) => choice.source == 'bandcamp')
+        .length;
+    _time(
+      'chooser ready: Metal Archives=$maShown '
+      'Bandcamp=$bcShown MusicBrainz=$mbShown',
+    );
+    return DiscoverResult.choose(
+      choices,
+      warnings,
+      coverUpdates: choiceController.stream,
+      warningUpdates: warningController.stream,
+      cancelCoverPreview: cancel,
       coverPreviewRunning: true,
     );
   }
@@ -539,6 +780,15 @@ class BandDiscoverService {
     String name,
     List<String> warnings,
   ) {
+    if (choice.source == 'bandcamp' && choice.bandcampUrl.trim().isNotEmpty) {
+      return _discoverFromBandcamp(
+        choice.bandcampUrl,
+        name,
+        warnings,
+        genre: choice.genre,
+        musicBrainzUrl: choice.musicBrainzUrl,
+      );
+    }
     if (choice.metalArchivesUrl.trim().isNotEmpty &&
         choice.source != 'musicbrainz') {
       return _discoverFromMetalArchivesHit(
@@ -612,6 +862,51 @@ class BandDiscoverService {
     }
   }
 
+  Future<DiscoverResult> _discoverFromBandcamp(
+    String url,
+    String name,
+    List<String> warnings, {
+    String genre = '',
+    String musicBrainzUrl = '',
+  }) async {
+    // One exact Bandcamp band. Ask TheAudioDB while the page loads. A
+    // MusicBrainz id already on the row is more precise than the name.
+    final mbid = musicBrainzArtistId(musicBrainzUrl);
+    final byId = mbid == null ? null : TheAudioDb.logoUrl(mbid);
+    final byName = mbid == null ? TheAudioDb.searchArtist(name) : null;
+    try {
+      final bc = await _fromBandcamp(url, name, fallbackGenre: genre);
+      final data = <String, String>{
+        for (final e in bc.data.entries)
+          if (e.value.trim().isNotEmpty) e.key: e.value,
+      };
+      warnings.addAll(bc.warnings);
+      final bandName = (data['bandName'] ?? name).trim();
+      var logo = byId == null ? '' : await byId;
+      if (logo.isEmpty) {
+        final hit = byName != null
+            ? await byName
+            : await TheAudioDb.searchArtist(bandName);
+        logo = bandcampLogoFromAudioDbSearch(
+          bandName: bandName,
+          returnedName: hit?.name ?? '',
+          logoUrl: hit?.logoUrl ?? '',
+        );
+      }
+      final image = preferredBandcampLogo(logo, data['imageUrl'] ?? '');
+      if (image.isNotEmpty) data['imageUrl'] = _stripScheme(image);
+      if (logo.isNotEmpty) {
+        _time('Bandcamp logo from TheAudioDB "$bandName"');
+      }
+      return _finalizeDiscover(data, warnings, const ['bandcamp']);
+    } catch (e) {
+      return DiscoverResult.fail(
+        'Found "$name" on Bandcamp but could not load the page ($e).',
+        warnings,
+      );
+    }
+  }
+
   Future<BandDiscoverChoice> _choiceFromMetalArchivesHit(
     MaBandSearchHit hit,
     List<String> warnings,
@@ -666,7 +961,7 @@ class BandDiscoverService {
 
     if (name.isEmpty) {
       return DiscoverResult.fail(
-        'No band data found. Provide a Metal Archives URL, MusicBrainz URL, or band name.',
+        'No band data found. Provide a Metal Archives URL, Bandcamp URL, MusicBrainz URL, or band name.',
         warnings,
       );
     }
@@ -689,6 +984,7 @@ class BandDiscoverService {
         .map(
           (s) => switch (s) {
             'metal_archives' => 'Metal Archives',
+            'bandcamp' => 'Bandcamp',
             'musicbrainz' => 'MusicBrainz',
             _ => s,
           },
@@ -932,6 +1228,148 @@ class BandDiscoverService {
     return '';
   }
 
+  // --- Bandcamp -------------------------------------------------------------
+
+  Future<({Map<String, String> data, List<String> warnings})> _fromBandcamp(
+    String url,
+    String fallbackName, {
+    String fallbackGenre = '',
+  }) async {
+    final warnings = <String>[];
+    final artistUrl = canonicalBandcampArtistUrl(url) ?? url.trim();
+    if (!_isBandcampPageUrl(artistUrl)) {
+      throw StateError(
+        'Bandcamp URL must be an artist page '
+        '(e.g. https://knifeback.bandcamp.com)',
+      );
+    }
+    final info = parseBandcampArtistPage(await _bcGet(artistUrl), artistUrl);
+    var latestAlbum = '';
+    try {
+      final musicUrl = Uri.parse(artistUrl).replace(path: '/music').toString();
+      latestAlbum = parseBandcampLatestAlbum(await _bcGet(musicUrl));
+    } catch (e) {
+      warnings.add('Bandcamp discography fetch failed: $e');
+    }
+    final bandName = info.name.trim().isNotEmpty
+        ? info.name.trim()
+        : fallbackName.trim();
+    if (bandName.isEmpty) {
+      throw StateError('Could not determine band name from Bandcamp.');
+    }
+    final location = parseBandcampLocation(info.location);
+    final site = info.officialSite.trim().isNotEmpty
+        ? info.officialSite.trim()
+        : artistUrl;
+    final data = <String, String>{
+      'bandName': bandName,
+      'officalSite': _stripScheme(site),
+      'imageUrl': _stripScheme(info.imageUrl),
+      'genre': info.genre.trim().isNotEmpty
+          ? info.genre.trim()
+          : fallbackGenre.trim(),
+      'latestAlbum': latestAlbum,
+      'country': location.country,
+      if (location.city.isNotEmpty) 'city': location.city,
+      if (location.state.isNotEmpty) 'state': location.state,
+    };
+    return (data: data, warnings: warnings);
+  }
+
+  Future<List<BandcampSearchHit>> _searchBandcampExact(String name) async {
+    final byUrl = <String, BandcampSearchHit>{};
+    Future<void> absorb(String query) async {
+      for (final hit in parseBandcampAutocomplete(
+        await _bcPostAutocomplete(query),
+      )) {
+        if (!bandNamesEqualForDiscover(hit.name, name)) continue;
+        byUrl.putIfAbsent(hit.url, () => hit);
+      }
+    }
+
+    await absorb(name.trim());
+    if (byUrl.isEmpty) {
+      final folded = foldBandNameForMatch(name);
+      if (folded.isNotEmpty && folded != name.trim().toLowerCase()) {
+        await absorb(folded);
+      }
+    }
+    return byUrl.values.toList();
+  }
+
+  bool _isBandcampPageUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return false;
+    return uri.scheme == 'http' || uri.scheme == 'https';
+  }
+
+  Future<String> _bcPostAutocomplete(String query) async {
+    await _rateLimitBc();
+    final started = DateTime.now();
+    final resp = await http
+        .post(
+          Uri.parse(
+            'https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic',
+          ),
+          headers: const {
+            'User-Agent': kSafariUserAgent,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Origin': 'https://bandcamp.com',
+            'Referer': 'https://bandcamp.com/',
+          },
+          body: jsonEncode({
+            'search_text': query,
+            'search_filter': '',
+            'full_page': false,
+            'fan_id': null,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+    _time(
+      'Bandcamp search HTTP ${resp.statusCode} "$query"',
+      took: DateTime.now().difference(started),
+    );
+    if (resp.statusCode < 200 ||
+        resp.statusCode >= 300 ||
+        !resp.body.trimLeft().startsWith('{')) {
+      throw StateError('Bandcamp search HTTP ${resp.statusCode}');
+    }
+    return resp.body;
+  }
+
+  Future<String> _bcGet(String url) async {
+    await _rateLimitBc();
+    final started = DateTime.now();
+    final resp = await http
+        .get(
+          Uri.parse(url),
+          headers: const {
+            'User-Agent': kSafariUserAgent,
+            'Accept': 'text/html,application/xhtml+xml',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+        )
+        .timeout(const Duration(seconds: 25));
+    _time(
+      'Bandcamp HTTP ${resp.statusCode} $url',
+      took: DateTime.now().difference(started),
+    );
+    if (resp.statusCode < 200 || resp.statusCode >= 300 || resp.body.isEmpty) {
+      throw StateError('Bandcamp HTTP ${resp.statusCode}');
+    }
+    return resp.body;
+  }
+
+  Future<void> _rateLimitBc() async {
+    final started = DateTime.now();
+    await _bcPacer.waitTurn();
+    final waited = DateTime.now().difference(started);
+    if (waited.inMilliseconds > 50) {
+      _time('Bandcamp rate-limit wait', took: waited);
+    }
+  }
+
   // --- MusicBrainz ----------------------------------------------------------
 
   Future<({Map<String, String> data, List<String> warnings})>
@@ -999,12 +1437,16 @@ class BandDiscoverService {
   /// MusicBrainz open search, then keep only tight Discover matches on
   /// name / sort-name (case + accent fold). Does not pick among duplicates.
   Future<List<Map<String, dynamic>>> _searchMusicBrainzExactArtists(
-    String name,
-  ) async {
+    String name, {
+    bool Function()? abandon,
+  }) async {
     final exactById = <String, Map<String, dynamic>>{};
     for (final q in musicBrainzSearchQueries(name)) {
       final encoded = Uri.encodeQueryComponent(q);
-      final search = await _mbGet('/artist/?query=$encoded&fmt=json&limit=100');
+      final search = await _mbGet(
+        '/artist/?query=$encoded&fmt=json&limit=25',
+        abandon: abandon,
+      );
       final artists = (search['artists'] as List<dynamic>?) ?? const [];
       for (final raw in artists) {
         if (raw is! Map) continue;
@@ -1160,25 +1602,57 @@ class BandDiscoverService {
   }) async {
     final url = 'https://musicbrainz.org/ws/2$path';
     final shortPath = path.length > 80 ? '${path.substring(0, 80)}…' : path;
+    final epoch = _mbEpoch;
+    bool abandonNow() => epoch != _mbEpoch || (abandon?.call() ?? false);
     Object? lastError;
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
-      if (abandon?.call() == true) {
+      if (abandonNow()) {
         throw StateError('MusicBrainz preview cancelled');
       }
       await _rateLimitMb();
-      if (abandon?.call() == true) {
+      if (abandonNow()) {
         throw StateError('MusicBrainz preview cancelled');
       }
       final started = DateTime.now();
-      final resp = await http
-          .get(
-            Uri.parse(url),
-            headers: {
-              'User-Agent': kMusicBrainzUserAgent,
-              'Accept': 'application/json',
-            },
-          )
-          .timeout(const Duration(seconds: 30));
+      http.Response resp;
+      try {
+        resp = await http
+            .get(
+              Uri.parse(url),
+              headers: {
+                'User-Agent': kMusicBrainzUserAgent,
+                'Accept': 'application/json',
+              },
+            )
+            .timeout(const Duration(seconds: 30));
+      } on TimeoutException catch (e) {
+        lastError = e;
+        _time(
+          'MusicBrainz timeout $shortPath',
+          took: DateTime.now().difference(started),
+        );
+        // One extra try. Repeating a hung call for the full budget would
+        // leave Discover waiting for more than a minute.
+        if (attempt >= 1 ||
+            !_pauseMbRetry(attempt: attempt, maxAttempts: maxAttempts)) {
+          throw e;
+        }
+        continue;
+      } on IOException catch (e) {
+        lastError = e;
+        _time('MusicBrainz connection failed $shortPath ($e)');
+        if (!_pauseMbRetry(attempt: attempt, maxAttempts: maxAttempts)) {
+          throw e;
+        }
+        continue;
+      } on http.ClientException catch (e) {
+        lastError = e;
+        _time('MusicBrainz connection failed $shortPath ($e)');
+        if (!_pauseMbRetry(attempt: attempt, maxAttempts: maxAttempts)) {
+          throw e;
+        }
+        continue;
+      }
       _time(
         'MusicBrainz HTTP ${resp.statusCode} $shortPath',
         took: DateTime.now().difference(started),
@@ -1194,11 +1668,32 @@ class BandDiscoverService {
         maxAttempts: maxAttempts,
       );
       if (retry == null) throw lastError;
-      // The 503 counts toward the one-per-second average. Hold the next
-      // MusicBrainz call until Retry-After has passed.
+      _time('MusicBrainz HTTP ${resp.statusCode} retry in ${retry.inSeconds}s');
       _mbPacer.holdFor(retry);
     }
     throw lastError ?? StateError('MusicBrainz request failed');
+  }
+
+  /// Holds the next MusicBrainz call for [musicBrainzRetryDelay].
+  ///
+  /// Returns false when this status or attempt should not be repeated.
+  bool _pauseMbRetry({
+    required int attempt,
+    required int maxAttempts,
+    int statusCode = 503,
+    String? retryAfter,
+  }) {
+    final retry = musicBrainzRetryDelay(
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      attempt: attempt,
+      maxAttempts: maxAttempts,
+    );
+    if (retry == null) return false;
+    // A 503 counts toward the one-per-second average. Nothing else is sent
+    // until this wait has passed.
+    _mbPacer.holdFor(retry);
+    return true;
   }
 
   Future<void> _rateLimitMb() async {
@@ -1565,9 +2060,11 @@ class DiscoverResult {
     this.pickListLabel = '',
     this.choices = const [],
     Stream<BandDiscoverChoice>? coverUpdates,
+    Stream<String>? warningUpdates,
     void Function()? cancelCoverPreview,
     this.coverPreviewRunning = false,
   }) : coverUpdates = coverUpdates ?? const Stream<BandDiscoverChoice>.empty(),
+       warningUpdates = warningUpdates ?? const Stream<String>.empty(),
        cancelCoverPreview = cancelCoverPreview ?? _ignoreCoverPreview;
 
   factory DiscoverResult.ok({
@@ -1604,6 +2101,7 @@ class DiscoverResult {
     List<BandDiscoverChoice> choices,
     List<String> warnings, {
     Stream<BandDiscoverChoice>? coverUpdates,
+    Stream<String>? warningUpdates,
     void Function()? cancelCoverPreview,
     bool coverPreviewRunning = false,
   }) => DiscoverResult._(
@@ -1611,6 +2109,7 @@ class DiscoverResult {
     warnings: warnings,
     choices: choices,
     coverUpdates: coverUpdates,
+    warningUpdates: warningUpdates,
     cancelCoverPreview: cancelCoverPreview,
     coverPreviewRunning: coverPreviewRunning,
   );
@@ -1628,8 +2127,12 @@ class DiscoverResult {
   /// Exact-name bands to show when [needsChoice] is true.
   final List<BandDiscoverChoice> choices;
 
-  /// Rows whose [BandDiscoverChoice.logoUrl] was just filled in.
+  /// Rows whose [BandDiscoverChoice.logoUrl] was just filled in, or a
+  /// MusicBrainz row that arrived after the chooser opened.
   final Stream<BandDiscoverChoice> coverUpdates;
+
+  /// A lookup warning that arrived after the chooser opened.
+  final Stream<String> warningUpdates;
 
   /// Stops logo and cover lookups still running for [coverUpdates].
   final void Function() cancelCoverPreview;
@@ -1650,24 +2153,33 @@ class BandDiscoverChoice {
     this.country = '',
     this.genre = '',
     this.metalArchivesUrl = '',
+    this.bandcampUrl = '',
     this.musicBrainzUrl = '',
   });
 
   final String name;
 
-  /// `metal_archives` or `musicbrainz`.
+  /// `metal_archives`, `bandcamp`, or `musicbrainz`.
   final String source;
   final String logoUrl;
   final String city;
   final String country;
   final String genre;
   final String metalArchivesUrl;
+  final String bandcampUrl;
   final String musicBrainzUrl;
 
-  String get sourceLabel =>
-      source == 'musicbrainz' ? 'MusicBrainz' : 'Metal Archives';
+  String get sourceLabel => switch (source) {
+    'musicbrainz' => 'MusicBrainz',
+    'bandcamp' => 'Bandcamp',
+    _ => 'Metal Archives',
+  };
 
-  BandDiscoverChoice copyWith({String? logoUrl, String? musicBrainzUrl}) {
+  BandDiscoverChoice copyWith({
+    String? logoUrl,
+    String? bandcampUrl,
+    String? musicBrainzUrl,
+  }) {
     return BandDiscoverChoice(
       name: name,
       source: source,
@@ -1676,6 +2188,7 @@ class BandDiscoverChoice {
       country: country,
       genre: genre,
       metalArchivesUrl: metalArchivesUrl,
+      bandcampUrl: bandcampUrl ?? this.bandcampUrl,
       musicBrainzUrl: musicBrainzUrl ?? this.musicBrainzUrl,
     );
   }
@@ -1728,7 +2241,8 @@ String musicBrainzSearchUrl(String name) => Uri.https(
 ///
 /// Case-only variants are omitted. MusicBrainz already ignores case, and a
 /// second request for "lockjaw" after "Lockjaw" just burns the rate limit.
-/// A folded spelling is added when accents differ (Gürschach → gurschach).
+/// A folded spelling is added when accents or punctuation differ
+/// (Gürschach → gurschach, SATAN! → satan).
 List<String> musicBrainzSearchQueries(String name) {
   final trimmed = name.trim();
   if (trimmed.isEmpty) return const [];
@@ -1819,43 +2333,139 @@ bool _releaseGroupIsLiveOrCompilation(Map group) {
   return false;
 }
 
-/// Replaces the MusicBrainz row with the same artist URL.
+/// Replaces a row with the same source and page, attaches a MusicBrainz id
+/// onto the Metal Archives or Bandcamp row it repeats, or appends a new
+/// MusicBrainz row.
 ///
-/// Returns [choices] unchanged when [updated] does not match a row.
+/// Returns [choices] itself when nothing changes.
 List<BandDiscoverChoice> applyDiscoverCoverUpdate(
   List<BandDiscoverChoice> choices,
   BandDiscoverChoice updated,
 ) {
-  final url = updated.musicBrainzUrl.trim();
-  if (updated.source != 'musicbrainz' || url.isEmpty) return choices;
-  final index = choices.indexWhere(
-    (choice) => choice.source == 'musicbrainz' && choice.musicBrainzUrl == url,
-  );
-  if (index < 0) return choices;
-  return [
-    for (var i = 0; i < choices.length; i++)
-      if (i == index) updated else choices[i],
-  ];
+  final index = _discoverChoiceIndex(choices, updated);
+  if (index >= 0) {
+    if (_sameDiscoverChoice(choices[index], updated)) return choices;
+    return [
+      for (var i = 0; i < choices.length; i++)
+        if (i == index) updated else choices[i],
+    ];
+  }
+  if (updated.source != 'musicbrainz') return choices;
+  final attached = _attachMusicBrainzChoice(choices, updated);
+  if (attached != null) return attached;
+  if (updated.musicBrainzUrl.trim().isEmpty) return choices;
+  return [...choices, updated];
+}
+
+int _discoverChoiceIndex(
+  List<BandDiscoverChoice> choices,
+  BandDiscoverChoice updated,
+) {
+  final url = _discoverChoiceUrl(updated);
+  if (url.isEmpty) return -1;
+  for (var i = 0; i < choices.length; i++) {
+    final choice = choices[i];
+    if (choice.source == updated.source && _discoverChoiceUrl(choice) == url) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+String _discoverChoiceUrl(BandDiscoverChoice choice) {
+  return switch (choice.source) {
+    'bandcamp' => choice.bandcampUrl.trim(),
+    'musicbrainz' => choice.musicBrainzUrl.trim(),
+    _ => choice.metalArchivesUrl.trim(),
+  };
+}
+
+/// The kept row with [incoming]'s MusicBrainz URL, when they are the same band.
+List<BandDiscoverChoice>? _attachMusicBrainzChoice(
+  List<BandDiscoverChoice> choices,
+  BandDiscoverChoice incoming,
+) {
+  for (var i = 0; i < choices.length; i++) {
+    final kept = choices[i];
+    if (kept.source == 'musicbrainz') continue;
+    if (!musicBrainzDuplicatesMetalArchives(incoming, kept)) continue;
+    final mbUrl = incoming.musicBrainzUrl.trim();
+    if (mbUrl.isEmpty || kept.musicBrainzUrl.trim().isNotEmpty) return choices;
+    final merged = kept.copyWith(musicBrainzUrl: mbUrl);
+    return [
+      for (var j = 0; j < choices.length; j++)
+        if (j == i) merged else choices[j],
+    ];
+  }
+  return null;
+}
+
+bool _sameDiscoverChoice(BandDiscoverChoice a, BandDiscoverChoice b) {
+  return a.name == b.name &&
+      a.source == b.source &&
+      a.logoUrl == b.logoUrl &&
+      a.city == b.city &&
+      a.country == b.country &&
+      a.genre == b.genre &&
+      a.metalArchivesUrl == b.metalArchivesUrl &&
+      a.bandcampUrl == b.bandcampUrl &&
+      a.musicBrainzUrl == b.musicBrainzUrl;
+}
+
+BandDiscoverChoice? _changedDiscoverChoice(
+  List<BandDiscoverChoice> before,
+  List<BandDiscoverChoice> after,
+) {
+  if (after.length == before.length + 1) return after.last;
+  final count = before.length < after.length ? before.length : after.length;
+  for (var i = 0; i < count; i++) {
+    if (!_sameDiscoverChoice(before[i], after[i])) return after[i];
+  }
+  return null;
 }
 
 /// How long to wait before repeating a MusicBrainz call, or null to stop.
 ///
-/// 503 is both the per-IP limit and a busy server. 429 is treated the same.
-/// [attempt] is zero-based. The caller applies this through the MusicBrainz
-/// pacer so the next call cannot start early.
+/// 429, 500, 502, 503, and 504 are temporary. A [retryAfter] of whole seconds
+/// is honored up to 15. When the server does not say, the first wait is
+/// 5 seconds and the next is 10. A one-second gap keeps the IP in the
+/// 503 window. [attempt] is zero-based. The caller applies this through the
+/// MusicBrainz pacer so the next call cannot start early.
 Duration? musicBrainzRetryDelay({
   required int statusCode,
   required String? retryAfter,
   required int attempt,
   int maxAttempts = 3,
 }) {
-  if (statusCode != 503 && statusCode != 429) return null;
+  const retryable = {429, 500, 502, 503, 504};
+  if (!retryable.contains(statusCode)) return null;
   if (attempt >= maxAttempts - 1) return null;
   final seconds = int.tryParse((retryAfter ?? '').trim());
-  if (seconds != null && seconds > 0 && seconds <= 5) {
-    return Duration(seconds: seconds);
+  if (seconds != null && seconds > 0) {
+    return Duration(seconds: seconds > 15 ? 15 : seconds);
   }
-  return const Duration(seconds: 1);
+  return Duration(seconds: attempt <= 0 ? 5 : 10);
+}
+
+/// TheAudioDB logo when that service has one, otherwise the Bandcamp picture.
+String preferredBandcampLogo(String theAudioDbLogo, String bandcampImage) {
+  final logo = theAudioDbLogo.trim();
+  if (logo.isNotEmpty) return logo;
+  return bandcampImage.trim();
+}
+
+/// Name-search logo when [returnedName] is the band that was filled.
+///
+/// A different artist, or an empty logo, keeps the Bandcamp picture.
+String bandcampLogoFromAudioDbSearch({
+  required String bandName,
+  required String returnedName,
+  required String logoUrl,
+}) {
+  final logo = logoUrl.trim();
+  if (logo.isEmpty) return '';
+  if (!bandNamesEqualForDiscover(returnedName, bandName)) return '';
+  return logo;
 }
 
 /// ISO country code from MusicBrainz, or the original text when it is already
@@ -2046,6 +2656,19 @@ BandDiscoverChoice bandDiscoverChoiceFromMetalArchives({
   );
 }
 
+BandDiscoverChoice bandDiscoverChoiceFromBandcamp(BandcampSearchHit hit) {
+  final location = parseBandcampLocation(hit.location);
+  return BandDiscoverChoice(
+    name: hit.name,
+    source: 'bandcamp',
+    logoUrl: _absoluteDiscoverUrl(hit.imageUrl),
+    city: bandDiscoverCityLabel(location.city, location.state),
+    country: location.country,
+    genre: hit.genre,
+    bandcampUrl: hit.url,
+  );
+}
+
 BandDiscoverChoice bandDiscoverChoiceFromMusicBrainz(
   Map artist, {
   String metalArchivesUrl = '',
@@ -2067,47 +2690,67 @@ BandDiscoverChoice bandDiscoverChoiceFromMusicBrainz(
   );
 }
 
-/// Metal Archives rows first. A MusicBrainz row is omitted when it is the
-/// same band as a Metal Archives row. That MusicBrainz id stays on the
-/// Metal Archives row so a missing page logo can still be looked up.
+/// Metal Archives, then Bandcamp, then MusicBrainz.
+///
+/// A lower-priority row is omitted when it is the same band as one already
+/// kept. A matching MusicBrainz id stays on that row so a missing logo can
+/// still be looked up.
 List<BandDiscoverChoice> combineBandDiscoverChoices({
   required List<BandDiscoverChoice> metalArchives,
+  List<BandDiscoverChoice> bandcamp = const [],
   required List<BandDiscoverChoice> musicBrainz,
 }) {
-  final unused = [...musicBrainz];
+  final bcUnused = [...bandcamp];
+  final mbUnused = [...musicBrainz];
   final maChoices = <BandDiscoverChoice>[];
   for (final ma in metalArchives) {
-    final matchIndex = unused.indexWhere(
-      (mb) => musicBrainzDuplicatesMetalArchives(mb, ma),
-    );
-    if (matchIndex == -1) {
-      maChoices.add(ma);
-      continue;
-    }
-    final match = unused.removeAt(matchIndex);
-    unused.removeWhere((mb) => musicBrainzDuplicatesMetalArchives(mb, ma));
-    final mbUrl = match.musicBrainzUrl.trim();
-    if (ma.musicBrainzUrl.trim().isEmpty && mbUrl.isNotEmpty) {
-      maChoices.add(ma.copyWith(musicBrainzUrl: mbUrl));
-    } else {
-      maChoices.add(ma);
-    }
+    bcUnused.removeWhere((bc) => musicBrainzDuplicatesMetalArchives(bc, ma));
+    maChoices.add(_attachMusicBrainz(ma, mbUnused));
   }
-  return [...maChoices, ...unused];
+  final bcChoices = <BandDiscoverChoice>[];
+  for (final bc in bcUnused) {
+    bcChoices.add(_attachMusicBrainz(bc, mbUnused));
+  }
+  return [...maChoices, ...bcChoices, ...mbUnused];
+}
+
+BandDiscoverChoice _attachMusicBrainz(
+  BandDiscoverChoice kept,
+  List<BandDiscoverChoice> musicBrainz,
+) {
+  final matchIndex = musicBrainz.indexWhere(
+    (mb) => musicBrainzDuplicatesMetalArchives(mb, kept),
+  );
+  if (matchIndex == -1) return kept;
+  final match = musicBrainz.removeAt(matchIndex);
+  musicBrainz.removeWhere((mb) => musicBrainzDuplicatesMetalArchives(mb, kept));
+  final mbUrl = match.musicBrainzUrl.trim();
+  if (kept.musicBrainzUrl.trim().isEmpty && mbUrl.isNotEmpty) {
+    return kept.copyWith(musicBrainzUrl: mbUrl);
+  }
+  return kept;
+}
+
+/// Counts for the chooser heading, in source priority order.
+String bandDiscoverChoiceSummary(List<BandDiscoverChoice> choices) {
+  int count(String source) => choices.where((c) => c.source == source).length;
+  return 'Metal Archives ${count('metal_archives')}, '
+      'Bandcamp ${count('bandcamp')}, '
+      'MusicBrainz ${count('musicbrainz')}. '
+      'Pick the booked band.';
 }
 
 /// Fold band names for Discover matching: trim, lowercase, strip diacritics
-/// (ü→u, ñ→n / Spanish tilde, ÿ→y, …) and expand a few Latin ligatures (ß→ss).
-/// Keeps other spelling, spacing, and word differences unchanged.
+/// (ü→u, ñ→n / Spanish tilde, ÿ→y, …), drop punctuation, and expand a few
+/// Latin ligatures (ß→ss). Spelling, spacing, and extra words stay put.
 String foldBandNameForMatch(String input) {
   final lower = input.trim().toLowerCase();
   final buf = StringBuffer();
   for (final rune in lower.runes) {
     // Combining marks (including tilde U+0303 used to form ñ in NFD).
-    if (rune >= 0x0300 && rune <= 0x036F) {
-      continue;
-    }
-    final ch = String.fromCharCode(rune);
+    if (rune >= 0x0300 && rune <= 0x036F) continue;
+    final ch = String.fromCharCodes([rune]);
+    if (_namePunctuation.hasMatch(ch)) continue;
     final mapped = _diacriticAscii[ch];
     if (mapped != null) {
       buf.write(mapped);
@@ -2118,7 +2761,11 @@ String foldBandNameForMatch(String input) {
   return buf.toString();
 }
 
-/// Tight Discover name match: case-insensitive and diacritic-insensitive only.
+/// Periods, bangs, apostrophes, and the other Unicode punctuation marks.
+final _namePunctuation = RegExp(r'\p{P}', unicode: true);
+
+/// Discover name match: case, accents, and punctuation. Extra letters and
+/// extra words still differ, so Satane and Satan's Hallow are not Satan.
 bool bandNamesEqualForDiscover(String a, String b) =>
     foldBandNameForMatch(a) == foldBandNameForMatch(b);
 

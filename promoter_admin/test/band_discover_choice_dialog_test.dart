@@ -59,7 +59,9 @@ void main() {
     expect(find.text('Which Lockjaw?'), findsOneWidget);
     expect(find.text('MusicBrainz search failed.'), findsOneWidget);
     expect(
-      find.text('Metal Archives 1, MusicBrainz 1. Pick the booked band.'),
+      find.text(
+        'Metal Archives 1, Bandcamp 0, MusicBrainz 1. Pick the booked band.',
+      ),
       findsOneWidget,
     );
     expect(find.text('No logo'), findsNWidgets(2));

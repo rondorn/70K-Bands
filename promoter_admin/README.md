@@ -124,7 +124,7 @@ After changing scopes in the Dropbox developer console, users must
    links, or create from scratch) or **Export festival setup…** for helpers; then
    **Load festival data** when refreshing file URLs. Your app developer may ask you
    to copy Testing/Production links back to them.
-2. **Artists** — Discover from Metal Archives / MusicBrainz; save to the Testing
+2. **Artists** — Discover from Metal Archives, Bandcamp, and MusicBrainz; save to the Testing
    lineup. Optional **Add description** writes the file (and updates the map when
    you have description write access).
 3. **Schedule** — add events quickly; saves go to a local staging file and sync to
