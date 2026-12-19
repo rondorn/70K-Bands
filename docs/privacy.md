@@ -50,4 +50,4 @@ Open Metal Fest Admin uses the Dropbox account you sign in with. It edits Dropbo
 
 ## This website
 
-Reading these pages does not require an account. The contact address is [ron_dorn_1@yahoo.com](mailto:ron_dorn_1@yahoo.com).
+Reading these pages does not require an account. The contact address is [rondorn@absolutedarkness.band](mailto:rondorn@absolutedarkness.band).

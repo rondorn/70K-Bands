@@ -72,4 +72,4 @@ We welcome inquiries from festival organizers and dedicated volunteer teams. To 
 
 [Festival organizers]({{ '/promoters/' | relative_url }}) — what the project is, what it costs, and how a festival can take part.
 
-**Contact:** [ron_dorn_1@yahoo.com](mailto:ron_dorn_1@yahoo.com)
+**Contact:** [rondorn@absolutedarkness.band](mailto:rondorn@absolutedarkness.band)

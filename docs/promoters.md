@@ -21,7 +21,7 @@ permalink: /promoters/
 - Accurate lineup and scheduling information.
 - Ongoing communication regarding changes.
 
-<p class="omf-actions"><a class="btn" href="mailto:ron_dorn_1@yahoo.com">Contact us about your festival</a></p>
+<p class="omf-actions"><a class="btn" href="mailto:rondorn@absolutedarkness.band">Contact us about your festival</a></p>
 
 The Open Metal Fest Suite is a free, open-source set of tools designed specifically for metal festivals.
 
@@ -287,7 +287,7 @@ The Admin Suite provides the tools used to maintain festival data without requir
 
 Open Metal Fest is maintained by members of the metal community, with most of the software development and ongoing technical maintenance currently handled by Ron Dorn.
 
-I'm a longtime metal fan, musician, software developer, and supporter of open-source software. I perform lead vocals and guitar in the San Francisco Bay Area death/thrash metal band Absolute Darkness and have spent many years attending metal festivals.
+I'm a longtime metal fan, musician, software developer, and supporter of open-source software. I perform lead vocals and guitar in the San Francisco Bay Area death/thrash metal band [Absolute Darkness](https://absolutedarkness.band) and have spent many years attending metal festivals.
 
 Open Metal Fest grew out of combining those interests with a practical problem I experienced as a festival attendee.
 
@@ -321,4 +321,4 @@ We welcome inquiries from festival organizers and dedicated volunteer teams. To 
 
 We can start with something as simple as discussing how your lineup and schedule are currently maintained and determine whether the Suite would be useful for your attendees.
 
-**Contact:** [ron_dorn_1@yahoo.com](mailto:ron_dorn_1@yahoo.com)
+**Contact:** [rondorn@absolutedarkness.band](mailto:rondorn@absolutedarkness.band)
