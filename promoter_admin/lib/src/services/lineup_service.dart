@@ -5,6 +5,7 @@ import 'package:promoter_admin/src/services/csv_util.dart';
 import 'package:promoter_admin/src/services/dropbox_api.dart';
 import 'package:promoter_admin/src/services/emergency_local_mode_support.dart';
 import 'package:promoter_admin/src/services/pointer_service.dart';
+import 'package:promoter_admin/src/services/youtube_url.dart';
 
 /// Lineup read/write against the testing band list URL (edit in place via Dropbox).
 class LineupService {
@@ -131,6 +132,7 @@ class LineupService {
     } catch (e) {
       debugPrint('Artists merge skipped (saving local copy): $e');
     }
+    csv = normalizeYoutubeUrlsInLineupCsv(csv);
     await staging.saveLocalAndQueue(workspace, csv);
     return PointerService.parseLineupCsvPreservingOrder(csv);
   }
@@ -146,7 +148,14 @@ class LineupService {
   }) {
     return mapsToCsv(
       fieldsFor(useCityState: useCityState),
-      bands.map((b) => Map<String, String>.from(b.fields)).toList(),
+      bands.map((b) {
+        final fields = Map<String, String>.from(b.fields);
+        final youtube = fields['youtube'];
+        if (youtube != null) {
+          fields['youtube'] = normalizeYoutubeUrlForInstalledIos(youtube);
+        }
+        return fields;
+      }).toList(),
     );
   }
 }

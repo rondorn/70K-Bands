@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:promoter_admin/src/models/festival_workspace.dart';
+import 'package:promoter_admin/src/services/artists_export/artist_export_entry.dart';
 import 'package:promoter_admin/src/services/band_discover_service.dart';
 import 'package:promoter_admin/src/services/day_date_alignment.dart';
 import 'package:promoter_admin/src/services/description_link_markup.dart';
@@ -11,6 +12,7 @@ import 'package:promoter_admin/src/services/description_map_service.dart';
 import 'package:promoter_admin/src/services/dropbox_api.dart';
 import 'package:promoter_admin/src/services/http_fetch.dart';
 import 'package:promoter_admin/src/services/lineup_service.dart';
+import 'package:promoter_admin/src/services/youtube_url.dart';
 import 'package:promoter_admin/src/services/location_parse.dart';
 import 'package:promoter_admin/src/theme/app_theme.dart';
 import 'package:promoter_admin/src/widgets/admin_list_filter_field.dart';
@@ -304,12 +306,18 @@ class _BandsSectionState extends State<BandsSection> {
     return stateNameToCode(trimmed);
   }
 
-  String _schemeStrippedImage(String raw) {
-    final value = raw.trim();
-    final lower = value.toLowerCase();
-    if (lower.startsWith('https://')) return value.substring(8);
-    if (lower.startsWith('http://')) return value.substring(7);
-    return value;
+  String _schemeStrippedImage(String raw) => stripHttpScheme(raw);
+
+  /// Official site is stored without `http://` or `https://`.
+  String _officialSiteForSave(String raw) {
+    final site = stripHttpScheme(raw);
+    return site.isEmpty ? ' ' : site;
+  }
+
+  /// Channel URLs need a query string so installed iOS apps do not 404.
+  String _youtubeForSave(String raw) {
+    final youtube = normalizeYoutubeUrlForInstalledIos(raw);
+    return youtube.isEmpty ? ' ' : youtube;
   }
 
   String _normalizeBandImageUrl(String raw) {
@@ -506,9 +514,9 @@ class _BandsSectionState extends State<BandsSection> {
   BandRow _rowFromForm(String name) {
     final fields = <String, String>{
       'bandName': name,
-      'officalSite': _site.text.trim().isEmpty ? ' ' : _site.text.trim(),
+      'officalSite': _officialSiteForSave(_site.text),
       'imageUrl': _normalizeBandImageUrl(_image.text.trim()),
-      'youtube': _youtube.text.trim().isEmpty ? ' ' : _youtube.text.trim(),
+      'youtube': _youtubeForSave(_youtube.text),
       'metalArchives': _metalArchivesLinkForSave(),
       'wikipedia': _wikipedia.text.trim().isEmpty
           ? ' '
@@ -1437,7 +1445,7 @@ class _BandsSectionState extends State<BandsSection> {
                 children: [
                   TextField(controller: _youtube),
                   const HintText(
-                    'Search URL; stored with https://. Filled by Discover.',
+                    'Search URL; stored with https://. Filled by Discover. Channel links get ?hl=en so current iOS apps can open them.',
                   ),
                 ],
               ),

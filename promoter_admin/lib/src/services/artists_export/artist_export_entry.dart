@@ -55,3 +55,12 @@ String ensureHttpUrl(String raw) {
   }
   return 'https://$value';
 }
+
+/// Removes a leading `http://` or `https://`. Official site is stored without a scheme.
+String stripHttpScheme(String raw) {
+  final value = raw.trim();
+  final lower = value.toLowerCase();
+  if (lower.startsWith('https://')) return value.substring(8);
+  if (lower.startsWith('http://')) return value.substring(7);
+  return value;
+}

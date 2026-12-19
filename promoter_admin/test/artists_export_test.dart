@@ -23,6 +23,22 @@ void main() {
     });
   });
 
+  group('stripHttpScheme', () {
+    test('strips http and https from official-site values', () {
+      expect(stripHttpScheme('https://archenemy.net/'), 'archenemy.net/');
+      expect(stripHttpScheme('http://archenemy.net/'), 'archenemy.net/');
+      expect(stripHttpScheme('HTTPS://WWW.Example.COM/band'), 'WWW.Example.COM/band');
+      expect(stripHttpScheme('  https://moonspell.com/  '), 'moonspell.com/');
+    });
+
+    test('leaves scheme-free values and blanks unchanged', () {
+      expect(stripHttpScheme('archenemy.net/'), 'archenemy.net/');
+      expect(stripHttpScheme('www.facebook.com/Brymir'), 'www.facebook.com/Brymir');
+      expect(stripHttpScheme(''), '');
+      expect(stripHttpScheme(' '), '');
+    });
+  });
+
   group('ArtistExportEntry.fromBands', () {
     test('sorts alphabetically and maps official site / image', () {
       final entries = ArtistExportEntry.fromBands([

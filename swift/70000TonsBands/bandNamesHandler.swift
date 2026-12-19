@@ -969,10 +969,8 @@ open class bandNamesHandler {
         }
         
         if (youTubeUrl.isEmpty == false) {
-            let language: String = Locale.preferredLanguages[0]
-            if (language != "en") {
-                youTubeUrl = youTubeUrl + "&hl=" + language
-            }
+            let language = Locale.current.languageCode ?? Locale.preferredLanguages[0]
+            youTubeUrl = youtubeURL(youTubeUrl, addingLanguage: language)
         }
         return (youTubeUrl)
     }
@@ -1192,4 +1190,26 @@ open class bandNamesHandler {
         previousYears = previousYears?.replacingOccurrences(of: " ", with: ", ")
         return previousYears ?? ""
     }
+}
+
+/// Adds YouTube's `hl` language query without breaking channel URLs.
+/// Search URLs already contain `?`, but `/user/`, `/channel/`, and `/@` URLs do not.
+func youtubeURL(_ url: String, addingLanguage language: String) -> String {
+    let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedURL.isEmpty else { return trimmedURL }
+
+    let languageCode = language
+        .split(separator: "-")
+        .first
+        .map(String.init)?
+        .lowercased() ?? language.lowercased()
+    guard !languageCode.isEmpty, languageCode != "en" else {
+        return trimmedURL
+    }
+    if trimmedURL.range(of: "[?&]hl=", options: .regularExpression) != nil {
+        return trimmedURL
+    }
+
+    let separator = trimmedURL.contains("?") ? "&" : "?"
+    return trimmedURL + separator + "hl=" + languageCode
 }
