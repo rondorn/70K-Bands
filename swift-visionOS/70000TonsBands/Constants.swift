@@ -199,7 +199,7 @@ var eventYearArray = [String]();
 
 //alert topics
 let subscriptionTopic = "global"
-let subscriptionTopicTest = "Testing20250603"
+let subscriptionTopicTest = "Testing20261221"
 let subscriptionUnofficalTopic = "unofficalEvents"
 
 //file names

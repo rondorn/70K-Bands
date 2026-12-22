@@ -19,7 +19,7 @@
   "appIconDrawable": {
     "android": "ic_launcher"
   },
-  "shareUrl": "http://www.facebook.com/70kBands",
+  "shareUrl": "https://rondorn.github.io/70K-Bands/",
   "shareFileExtension": "70kshare",
   "shareTypeIdentifier": "com.rdorn.70kbands.share",
   "shareMimeType": "application/x-70kbands-share",

@@ -36,6 +36,11 @@ struct AboutView: View {
                 .font(.body)
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
+
+                if let websiteURL = URL(string: FestivalConfig.current.shareUrl) {
+                    Link(FestivalConfig.current.shareUrl, destination: websiteURL)
+                        .font(.body)
+                }
                 
                 // Copyright
                 Text(NSLocalizedString("AboutCopyright", comment: "Copyright notice"))

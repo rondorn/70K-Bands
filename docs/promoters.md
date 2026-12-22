@@ -273,9 +273,9 @@ A new festival can use the same platform, with its own lineup, schedule, informa
 
 ### Attendee App Walkthrough
 
-The walkthrough is titled 70K/MDF. It demonstrates the attendee experience and the major features shared by the festival apps, and it applies to MMF as well.
+The walkthrough is titled 2027 70K/MDF/MMF Bands Walkthrough. It demonstrates the attendee experience and the major features shared by the festival apps.
 
-[Watch the attendee app walkthrough](https://www.youtube.com/watch?v=_IlVwKH55FA)
+[Watch the attendee app walkthrough](https://www.youtube.com/watch?v=68BRsG6k1xI)
 
 ### Admin Suite
 

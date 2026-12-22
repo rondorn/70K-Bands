@@ -77,6 +77,16 @@
             android:lineSpacingMultiplier="1.4"
             android:paddingBottom="16dp" />
 
+        <TextView
+            android:id="@+id/about_website"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="17sp"
+            android:textColor="#64B5F6"
+            android:autoLink="web"
+            android:linksClickable="true"
+            android:paddingBottom="16dp" />
+
         <!-- Copyright -->
         <TextView
             android:layout_width="match_parent"

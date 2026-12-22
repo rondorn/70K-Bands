@@ -32,6 +32,11 @@ public class AboutActivity extends Activity {
         bindAboutDescription(R.id.about_description4, R.string.about_description4);
         bindAboutDescription(R.id.about_description5, R.string.about_description5);
 
+        TextView websiteView = findViewById(R.id.about_website);
+        if (websiteView != null) {
+            websiteView.setText(FestivalConfig.getInstance().shareUrl);
+        }
+
         TextView suiteLabel = findViewById(R.id.suite_registry_label);
         if (suiteLabel != null) {
             suiteLabel.setText(DataIntegrityTag.suiteDisplayLabel());

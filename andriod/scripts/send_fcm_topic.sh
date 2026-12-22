@@ -7,14 +7,14 @@
 #   ./scripts/send_fcm_topic.sh -mdf "Hello MDF"
 #   ./scripts/send_fcm_topic.sh -mmf "Hello MMF"
 #   ./scripts/send_fcm_topic.sh -70k "Hello 70K"
-#   ./scripts/send_fcm_topic.sh -mdf -t Testing20260618 "Test channel"
+#   ./scripts/send_fcm_topic.sh -mdf -t Testing20261221 "Test channel"
 #
 # Requires in andriod/.env (see .env.example):
 #   FIREBASE_SERVER_KEY_MDF=...   (Firebase Console → mdf-bands → Project settings → Cloud Messaging)
 #   FIREBASE_SERVER_KEY_MMF=...
 #   FIREBASE_SERVER_KEY_70K=...
 #
-# App subscribes to topics: global (main), Testing20260618 (test). Names are the same across
+# App subscribes to topics: global (main), Testing20261221 (test). Names are the same across
 # festivals but each project has its own topic namespace.
 
 set -e
