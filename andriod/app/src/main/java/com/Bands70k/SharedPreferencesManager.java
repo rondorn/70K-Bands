@@ -186,7 +186,8 @@ public class SharedPreferencesManager {
             
             // Get priorities from Default profile
             Map<String, Integer> priorities = new HashMap<>();
-            Map<String, String> bandRankings = rankStore.getBandRankings();
+            rankStore.invalidateDefaultRankingsCache();
+            Map<String, String> bandRankings = rankStore.getDefaultBandRankings();
             for (Map.Entry<String, String> entry : bandRankings.entrySet()) {
                 String bandName = entry.getKey();
                 String ranking = entry.getValue();
@@ -196,7 +197,10 @@ public class SharedPreferencesManager {
             
             // Get attendance from Default profile
             Map<String, Integer> attendance = new HashMap<>();
-            Map<String, String> showsAttended = staticVariables.attendedHandler.getShowsAttended();
+            showsAttended attendanceLoader = staticVariables.attendedHandler != null
+                    ? staticVariables.attendedHandler
+                    : new showsAttended();
+            Map<String, String> showsAttended = attendanceLoader.loadDefaultShowsAttended();
             for (Map.Entry<String, String> entry : showsAttended.entrySet()) {
                 String index = entry.getKey();
                 String status = entry.getValue();

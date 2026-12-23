@@ -321,6 +321,7 @@ public class Bands70k extends Application implements Application.ActivityLifecyc
             // Core data refresh (pointer -> band -> schedule -> descriptionMap).
             // Runs ONLY on true background -> foreground transitions (not details/reports).
             CoreDataRefreshManager.startCoreRefreshFromBackground();
+            scheduleAlertHandler.rebuildLocalAlerts("true-wake");
 
             // Offline -> online recovery: full Firebase sync when local data changed while away.
             if (FirebaseWriteMonitor.shouldRunFullSync()) {
@@ -354,6 +355,7 @@ public class Bands70k extends Application implements Application.ActivityLifecyc
 
                     FirebaseUserWriteScheduler.flushPendingWriteOnBackground();
                     FirebaseSyncCoordinator.startFirebaseSyncIfNeeded(FirebaseSyncCoordinator.Trigger.BACKGROUND);
+                    scheduleAlertHandler.rebuildLocalAlerts("true-background");
                 }
             };
             lifecycleHandler.postDelayed(pendingBackgroundMark, BACKGROUND_SETTLE_MS);

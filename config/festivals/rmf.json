@@ -17,15 +17,15 @@
     "ios": "rmf_logo"
   },
   "appIconDrawable": {
-    "android": "mmf_bands_icon"
+    "android": "rmf_bands_icon"
   },
   "shareUrl": "https://rondorn.github.io/70K-Bands/",
   "shareFileExtension": "rmfshare",
   "shareTypeIdentifier": "com.rdorn.rmf.share",
   "shareMimeType": "application/x-rmf-share",
-  "notificationChannelId": "MMFBandsCustomSound1",
-  "notificationChannelName": "MMFBandsCustomSound1",
-  "notificationChannelDescription": "Channel for the MMF Bands local show alerts with custom sound",
+  "notificationChannelId": "RMFBandsCustomSound1",
+  "notificationChannelName": "RMFBandsCustomSound1",
+  "notificationChannelDescription": "Channel for the RWMF Bands local show alerts with custom sound",
   "graphics": {
     "mustSeeIconSmall": {
       "android": "icon_going_yes_small",

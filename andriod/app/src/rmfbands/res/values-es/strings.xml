@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RWMF Bands</string>
+    <string name="PreferenceHeader">RWMF Bands Preferencias</string>
+    <string name="importMessage">Este cambio requiere resetear la aplicación.\nRWMF Bands se cerrará ahora. Reinicie la aplicación para ver los nuevos datos</string>
+</resources>

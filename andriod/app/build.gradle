@@ -1,5 +1,5 @@
 // Note: Festival flavors need a google-services.json in src/<flavor>/ (gitignored).
-// MDF: com.rdorn.mdfbands | MMF: com.rdorn.mmfbands | 70K: com.Bands70k
+// MDF: com.rdorn.mdfbands | MMF: com.rdorn.mmfbands | RMF: com.rdorn.rmfbands | 70K: com.Bands70k
 
 apply plugin: 'com.android.application'
 
@@ -15,8 +15,8 @@ android {
         targetSdkVersion 36
         // versionCode must fit in a signed 32-bit int.
         //noinspection HighAppVersionCode
-        versionCode 2026112801
-        versionName "2026112801"
+        versionCode 2026122201
+        versionName "2026122201"
         android.compileOptions.incremental = false
         multiDexEnabled false
     }
@@ -59,6 +59,18 @@ android {
             resValue "string", "notification_publisher", "com.rdorn.mmfbands.NotificationPublisher"
             resValue "string", "default_description", "No notes are available, right now, feel free to add your own."
         }
+
+        rmfbands {
+            dimension "festival"
+            applicationId "com.rdorn.rmfbands"
+            versionNameSuffix "-rmf"
+            buildConfigField "String", "FESTIVAL_TYPE", '"RMF"'
+            resValue "string", "app_name", "RWMF Bands"
+            manifestPlaceholders = [appIcon: "@mipmap/logo_rmf_bands", notificationIcon: "@drawable/rmf_bands_icon"]
+            resValue "string", "authorities", "com.rdorn.rmfbands"
+            resValue "string", "notification_publisher", "com.rdorn.rmfbands.NotificationPublisher"
+            resValue "string", "default_description", "No notes are available, right now, feel free to add your own."
+        }
     }
 
     buildTypes {
@@ -93,6 +105,7 @@ def festivalFlavorMap = [
         bands70k : '70k',
         mdfbands : 'mdf',
         mmfbands : 'mmf',
+        rmfbands : 'rmf',
 ]
 def applyShareRegistration = file("${festivalsRoot}/apply_share_registration.py")
 

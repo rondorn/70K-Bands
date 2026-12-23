@@ -624,13 +624,14 @@ open class ShowsAttended {
         // cacheVariables setters are thread-safe
         cacheVariables.attendedStaticCache[index] = status
         saveShowsAttended()
-        DispatchQueue.global(qos: DispatchQoS.QoSClass.default).async {
-            // Use SQLiteiCloudSync - only syncs Default profile
-            let sqliteiCloudSync = SQLiteiCloudSync()
-            if sqliteiCloudSync.writeAttendanceRecordToiCloud(eventIndex: index, status: status) {
-                print("☁️ Attendance synced to iCloud for \(index) (Default profile only)")
-            } else {
-                print("☁️ Attendance sync skipped for \(index) (not Default profile or iCloud disabled)")
+        if SharedPreferencesManager.shared.getActivePreferenceSource() == "Default" {
+            DispatchQueue.global(qos: DispatchQoS.QoSClass.default).async {
+                let sqliteiCloudSync = SQLiteiCloudSync()
+                if sqliteiCloudSync.writeAttendanceRecordToiCloud(eventIndex: index, status: status) {
+                    print("☁️ Attendance synced to iCloud for \(index) (Default profile only)")
+                } else {
+                    print("☁️ Attendance sync skipped for \(index) (iCloud disabled or blocked)")
+                }
             }
         }
     }
@@ -665,13 +666,14 @@ open class ShowsAttended {
         saveShowsAttended()
         
         if !skipICloud {
-            DispatchQueue.global(qos: DispatchQoS.QoSClass.default).async {
-                // Use SQLiteiCloudSync - only syncs Default profile
-                let sqliteiCloudSync = SQLiteiCloudSync()
-                if sqliteiCloudSync.writeAttendanceRecordToiCloud(eventIndex: index, status: status) {
-                    print("☁️ Attendance synced to iCloud for \(index) (Default profile only)")
-                } else {
-                    print("☁️ Attendance sync skipped for \(index) (not Default profile or iCloud disabled)")
+            if SharedPreferencesManager.shared.getActivePreferenceSource() == "Default" {
+                DispatchQueue.global(qos: DispatchQoS.QoSClass.default).async {
+                    let sqliteiCloudSync = SQLiteiCloudSync()
+                    if sqliteiCloudSync.writeAttendanceRecordToiCloud(eventIndex: index, status: status) {
+                        print("☁️ Attendance synced to iCloud for \(index) (Default profile only)")
+                    } else {
+                        print("☁️ Attendance sync skipped for \(index) (iCloud disabled or blocked)")
+                    }
                 }
             }
         } else {
@@ -776,7 +778,8 @@ open class ShowsAttended {
         startTime: String,
         eventType: String,
         eventYearString: String,
-        scheduleDay: String? = nil
+        scheduleDay: String? = nil,
+        profileName: String? = nil
     ) -> String {
         var eventTypeVariable = eventType;
         if (eventType == unofficalEventTypeOld){
@@ -800,13 +803,13 @@ open class ShowsAttended {
         )
 
         if extendedIndex != baseIndex {
-            let extCode = attendanceManager.getAttendanceStatusByIndex(index: extendedIndex)
+            let extCode = attendanceManager.getAttendanceStatusByIndex(index: extendedIndex, profileName: profileName)
             if extCode != 0 {
                 return mapAttendanceCode(extCode)
             }
         }
 
-        let baseCode = attendanceManager.getAttendanceStatusByIndex(index: baseIndex)
+        let baseCode = attendanceManager.getAttendanceStatusByIndex(index: baseIndex, profileName: profileName)
         return mapAttendanceCode(baseCode)
     }
     

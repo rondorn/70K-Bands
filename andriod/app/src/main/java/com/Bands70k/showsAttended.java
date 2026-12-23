@@ -143,10 +143,11 @@ public class showsAttended {
      * Gets the correct file path based on active profile
      */
     private File getFileForActiveProfile() {
-        String activeProfile = SharedPreferencesManager.getInstance().getActivePreferenceSource();
-        
-        if ("Default".equals(activeProfile)) {
-            // Use a consistent file name going forward, but support legacy typo for existing users.
+        return getFileForProfile(SharedPreferencesManager.getInstance().getActivePreferenceSource());
+    }
+
+    private File getFileForProfile(String profileKey) {
+        if (profileKey == null || "Default".equals(profileKey)) {
             File correct = new File(showBands.newRootDir + FileHandler70k.directoryName + "showsAttended.data");
             File legacyTypo = FileHandler70k.showsAttendedFile; // "showsAtteded.data"
 
@@ -156,13 +157,17 @@ public class showsAttended {
             if (legacyTypo.exists()) {
                 return legacyTypo;
             }
-            // Default to the corrected file name for new writes.
             return correct;
-        } else {
-            // Use profile-specific file
-            File profileDir = new File(Bands70k.getAppContext().getFilesDir(), "profiles/" + activeProfile);
-            return new File(profileDir, "showsAttended.data");
         }
+        File profileDir = new File(Bands70k.getAppContext().getFilesDir(), "profiles/" + profileKey);
+        return new File(profileDir, "showsAttended.data");
+    }
+
+    /**
+     * Loads Default profile attendance without changing the viewed profile cache.
+     */
+    public Map<String, String> loadDefaultShowsAttended() {
+        return loadShowsAttendedFromFile(getFileForProfile("Default"));
     }
     
     /**
@@ -339,26 +344,33 @@ public class showsAttended {
     }
 
     private Map<String,String> loadShowsAttendedForProfile(String profileKey) {
-        File fileToLoad = getFileForActiveProfile();
-        Map<String, String> loaded = new HashMap<String, String>();
+        File fileToLoad = getFileForProfile(profileKey);
+        Map<String, String> loaded = loadShowsAttendedFromFile(fileToLoad);
+        currentLoadedProfile = profileKey;
 
+        // Schedule legacy-key migration in the background (never on UI thread).
+        // This is safe because it is triggered from the file executor.
+        if (loaded != null && !loaded.isEmpty()) {
+            scheduleLegacyKeyMigrationIfNeeded(profileKey, loaded);
+        }
+
+        return loaded != null ? loaded : new HashMap<String, String>();
+    }
+
+    private Map<String, String> loadShowsAttendedFromFile(File fileToLoad) {
+        Map<String, String> loaded = new HashMap<String, String>();
         try {
-            if (!fileToLoad.exists()) {
-                currentLoadedProfile = profileKey;
+            if (fileToLoad == null || !fileToLoad.exists()) {
                 return loaded;
             }
 
             FileInputStream file = new FileInputStream(fileToLoad);
             ObjectInputStream in = new ObjectInputStream(file);
-            // Method for deserialization of object
             //noinspection unchecked
             loaded = (Map<String, String>) in.readObject();
             in.close();
             file.close();
-
-            currentLoadedProfile = profileKey;
         } catch (Exception error) {
-            // Defensive: if the file is corrupted or incompatible, back it up so we don't lose it.
             try {
                 File backup = new File(fileToLoad.getParentFile(),
                         fileToLoad.getName() + ".corrupt." + System.currentTimeMillis());
@@ -367,16 +379,8 @@ public class showsAttended {
             }
             Log.e(TAG, "Unable to load attended tracking data: " + error.getMessage());
             StartupTracker.markError(Bands70k.getAppContext(), TAG, "load failed: " + error.getClass().getSimpleName() + " " + error.getMessage());
-            currentLoadedProfile = profileKey;
             return new HashMap<String, String>();
         }
-
-        // Schedule legacy-key migration in the background (never on UI thread).
-        // This is safe because it is triggered from the file executor.
-        if (loaded != null && !loaded.isEmpty()) {
-            scheduleLegacyKeyMigrationIfNeeded(profileKey, loaded);
-        }
-
         return loaded != null ? loaded : new HashMap<String, String>();
     }
 
@@ -895,6 +899,15 @@ public class showsAttended {
 
     public String getShowAttendedStatus(String band, String location, String startTime, String eventType, String eventYear,
                                         String scheduleDayFromDatabase) {
+        return getShowAttendedStatusFromMap(showsAttendedHash, band, location, startTime, eventType, eventYear, scheduleDayFromDatabase);
+    }
+
+    public String getShowAttendedStatusFromMap(Map<String, String> attendanceMap, String band, String location,
+                                               String startTime, String eventType, String eventYear,
+                                               String scheduleDayFromDatabase) {
+        if (attendanceMap == null) {
+            return staticVariables.sawNoneStatus;
+        }
         if (staticVariables.unofficalEventOld.equals(eventType)) {
             eventType = staticVariables.unofficalEvent;
         }
@@ -902,12 +915,12 @@ public class showsAttended {
         String base = AttendanceIndexKeys.baseKey(band, location, nt, eventType, eventYear);
         if (scheduleDayFromDatabase != null && !scheduleDayFromDatabase.trim().isEmpty()) {
             String ext = resolveStorageIndex(band, location, nt, eventType, eventYear, scheduleDayFromDatabase.trim());
-            if (showsAttendedHash.containsKey(ext)) {
-                return canonicalStatusFromStored(showsAttendedHash.get(ext));
+            if (attendanceMap.containsKey(ext)) {
+                return canonicalStatusFromStored(attendanceMap.get(ext));
             }
         }
-        if (showsAttendedHash.containsKey(base)) {
-            return canonicalStatusFromStored(showsAttendedHash.get(base));
+        if (attendanceMap.containsKey(base)) {
+            return canonicalStatusFromStored(attendanceMap.get(base));
         }
         if (band != null && band.contains("T.H.E.M")) {
             Log.d(TAG, "ATTENDANCE_MISS lookup base=" + base + " (not in map)");

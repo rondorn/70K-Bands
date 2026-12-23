@@ -51,28 +51,15 @@ public class showsAttendedReport {
                 BandInfo.scheduleRecords.size() + " bands");
         }
         
-        // CRITICAL: Always use "Default" profile for sharing reports
-        // Save current active profile
-        SharedPreferencesManager profileManager = SharedPreferencesManager.getInstance();
-        String originalProfile = profileManager.getActivePreferenceSource();
-        Log.d("showsAttendedReport", "🔍 [SHARE_REPORT] Original active profile: '" + originalProfile + "'");
-        
-        // Temporarily switch to "Default" profile
-        if (!"Default".equals(originalProfile)) {
-            Log.d("showsAttendedReport", "🔍 [SHARE_REPORT] Temporarily switching to 'Default' profile for report generation");
-            profileManager.setActivePreferenceSource("Default");
-        } else {
-            Log.d("showsAttendedReport", "🔍 [SHARE_REPORT] Already on 'Default' profile, no switch needed");
-        }
-        
-        // Build set of bands that exist in current year's schedule
+        // Sharing always uses Default, even while a shared profile is on screen.
         buildCurrentYearBandsList();
         
-        Log.d("showsAttendedReport", "🔍 [ASSEMBLE] Loading attendance data for profile: " + profileManager.getActivePreferenceSource());
+        Log.d("showsAttendedReport", "🔍 [ASSEMBLE] Loading attendance data for profile: Default");
 
-        showsAttended attendedHandler = new showsAttended();
-        // CRITICAL: Use return value directly to avoid profile reload race condition
-        Map<String, String> showsAttendedArray = attendedHandler.loadShowsAttended();
+        showsAttended attendedHandler = staticVariables.attendedHandler != null
+                ? staticVariables.attendedHandler
+                : new showsAttended();
+        Map<String, String> showsAttendedArray = attendedHandler.loadDefaultShowsAttended();
 
         Log.d("showsAttendedReport", "🔍 [ASSEMBLE] showsAttendedArray size: " + (showsAttendedArray != null ? showsAttendedArray.size() : "NULL"));
         Log.d("showsAttendedReport", "🔍 [ASSEMBLE] currentYearBands size: " + currentYearBands.size());
@@ -178,12 +165,6 @@ public class showsAttendedReport {
         for (String eventType : individualEvents.keySet()) {
             List<EventEntry> events = individualEvents.get(eventType);
             Log.d("showsAttendedReport", "   " + eventType + ": " + (events != null ? events.size() : 0) + " events");
-        }
-        
-        // CRITICAL: Restore original profile
-        if (!"Default".equals(originalProfile)) {
-            Log.d("showsAttendedReport", "🔍 [SHARE_REPORT] Restoring original profile: '" + originalProfile + "'");
-            profileManager.setActivePreferenceSource(originalProfile);
         }
         
         Log.d("showsAttendedReport", "🔍 [SHARE_REPORT] ========== REPORT COMPLETE ==========");

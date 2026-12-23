@@ -810,9 +810,8 @@ class PreferencesViewModel: ObservableObject {
         setWontSeeOn(true)
         setUnknownSeeOn(true)
         
-        // Clear notifications
-        let localNotification = localNoticationHandler()
-        localNotification.clearNotifications()
+        // Keep existing local alerts until the new year's schedule is ready, then schedule-then-prune.
+        LocalNotificationRebuildCoordinator.shared.markLocalAlertsPending(reason: "year-change-start")
         
         // Clear all caches (pointers already updated above)
         print("🎯 STEP 4: Clearing all caches and preparing for data refresh")

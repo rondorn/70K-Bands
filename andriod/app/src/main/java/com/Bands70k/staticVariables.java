@@ -1477,12 +1477,7 @@ public class staticVariables {
             Log.w("EventYear", "Failed clearing combined image cache: " + e.getMessage());
         }
 
-        try {
-            scheduleAlertHandler alerts = new scheduleAlertHandler();
-            alerts.clearAlerts();
-        } catch (Exception e) {
-            Log.w("EventYear", "Failed clearing alerts: " + e.getMessage());
-        }
+        Log.d("EventYear", "Deferring alert rebuild until the new year's schedule is ready");
     }
 
     /**

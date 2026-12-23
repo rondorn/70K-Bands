@@ -33,14 +33,15 @@ class PriorityManager {
             completion: completion
         )
         
-        // Sync to iCloud (background thread) - only if Default profile is active
-        DispatchQueue.global(qos: .default).async {
-            // Use SQLiteiCloudSync - only syncs Default profile
-            let sqliteiCloudSync = SQLiteiCloudSync()
-            if sqliteiCloudSync.writePriorityToiCloud(bandName: bandName, priority: priority) {
-                print("☁️ Priority synced to iCloud for \(bandName) (Default profile only)")
-            } else {
-                print("☁️ Priority sync skipped for \(bandName) (not Default profile or iCloud disabled)")
+        // Sync Default profile edits to iCloud. Shared profiles stay local.
+        if SharedPreferencesManager.shared.getActivePreferenceSource() == "Default" {
+            DispatchQueue.global(qos: .default).async {
+                let sqliteiCloudSync = SQLiteiCloudSync()
+                if sqliteiCloudSync.writePriorityToiCloud(bandName: bandName, priority: priority) {
+                    print("☁️ Priority synced to iCloud for \(bandName) (Default profile only)")
+                } else {
+                    print("☁️ Priority sync skipped for \(bandName) (iCloud disabled or blocked)")
+                }
             }
         }
         

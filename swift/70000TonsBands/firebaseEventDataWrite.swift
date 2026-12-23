@@ -250,8 +250,8 @@ class firebaseEventDataWrite {
                     let currentYear = storageYear
                     print("🔥 firebase EVENT_WRITE: Filtering for pointer storage year: \(currentYear) (uiEventYear=\(eventYear))")
                     
-                    // Read attendance data from SQLite instead of old file system
-                    let attendanceData = self.attendanceManager.getAllAttendanceDataByIndex()
+                    // Reporting always uses Default, even while a shared profile is on screen.
+                    let attendanceData = self.attendanceManager.getAllAttendanceDataByIndex(profileName: "Default")
                     print("🔥 firebase EVENT_WRITE: Found \(attendanceData.count) total attendance records in SQLite")
                     
                     // Convert SQLite format to format expected by Firebase write code

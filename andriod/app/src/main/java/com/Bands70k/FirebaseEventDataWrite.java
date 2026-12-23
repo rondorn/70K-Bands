@@ -69,14 +69,10 @@ public class FirebaseEventDataWrite {
                 return 0;
             }
 
-            // CRITICAL FIX: Use existing attended handler instead of creating new instance
-            // Creating new instance loads data asynchronously, so getShowsAttended() returns empty map
-            // Use the static handler which is already initialized with data
-            if (staticVariables.attendedHandler == null) {
-                Log.e("FirebaseEventDataWrite", "❌ ERROR: staticVariables.attendedHandler is null! Cannot upload attended data.");
-                return 0;
-            }
-            Map<String, String> showsAttendedArray = staticVariables.attendedHandler.getShowsAttended();
+            showsAttended attendanceLoader = staticVariables.attendedHandler != null
+                    ? staticVariables.attendedHandler
+                    : new showsAttended();
+            Map<String, String> showsAttendedArray = attendanceLoader.loadDefaultShowsAttended();
             
             Log.d("FirebaseEventDataWrite", "🔥 firebase EVENT_WRITE: Starting writeData - total attended events: " + 
                     showsAttendedArray.size());

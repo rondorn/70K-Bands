@@ -88,6 +88,7 @@ public class FestivalConfig {
     public static final String FESTIVAL_70K = "70K";
     public static final String FESTIVAL_MDF = "MDF";
     public static final String FESTIVAL_MMF = "MMF";
+    public static final String FESTIVAL_RMF = "RMF";
 
     private final String[] allShareExtensions;
     
@@ -298,6 +299,13 @@ public class FestivalConfig {
      */
     public boolean isMMF() {
         return FESTIVAL_MMF.equals(getFestivalType());
+    }
+
+    /**
+     * Convenience method to check if this is the RMF / RWMF festival
+     */
+    public boolean isRMF() {
+        return FESTIVAL_RMF.equals(getFestivalType());
     }
 
     /** Share-file extension with leading dot, e.g. ".mmfshare". */

@@ -320,9 +320,8 @@ class YearManagementService {
             // Clear pointer data cache to ensure fresh data
             cacheVariables.storePointerData = [String:String]()
             
-            // Clear all existing notifications
-            let localNotification = localNoticationHandler()
-            localNotification.clearNotifications()
+            // Keep existing local alerts until the new year's schedule is ready, then schedule-then-prune.
+            LocalNotificationRebuildCoordinator.shared.markLocalAlertsPending(reason: "year-change-start")
             
             // Purge all caches
             bandNamesHandler.shared.clearCachedData()

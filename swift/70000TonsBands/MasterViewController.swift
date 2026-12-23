@@ -3319,6 +3319,9 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
             // Display to user on main thread
             DispatchQueue.main.async {
                 self.refreshBandList(reason: "Year change - database display after import wait")
+                if !self.schedule.schedulingData.isEmpty {
+                    LocalNotificationRebuildCoordinator.shared.rebuildWhenScheduleReady(reason: "schedule-ready:year-change")
+                }
             }
         }
         
@@ -6539,6 +6542,9 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
                             scheduleHandle: self.schedule,
                             context: "YearChange post-ready"
                         )
+                        if !self.schedule.schedulingData.isEmpty {
+                            LocalNotificationRebuildCoordinator.shared.rebuildWhenScheduleReady(reason: "schedule-ready:year-change")
+                        }
                     } else {
                         // Non-year-change refresh (pull-to-refresh / foreground):
                         // Do not block UI completion on image generation. Trigger it after data commit.
@@ -6839,6 +6845,9 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
                 print("🚀 SUBSEQUENT LAUNCH: Throttled - skipping artist/schedule/description downloads")
                 _ = self.ensurePointerFileAvailable(reason: "Subsequent launch - throttled")
                 self.kickoffLaunchBulkFromCachedData(reason: "Subsequent launch - throttled cached data")
+                if !self.schedule.schedulingData.isEmpty {
+                    LocalNotificationRebuildCoordinator.shared.rebuildWhenScheduleReady(reason: "schedule-ready:Subsequent launch - throttled")
+                }
             }
         }
     }

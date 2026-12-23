@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RWMF Bands</string>
+    <string name="PreferenceHeader">RWMF Bands Præferencer</string>
+    <string name="importMessage">Denne ændring kræver genstart af programmet.\nRWMF Bands vil nu holde op. Genstart for at se den nye data</string>
+</resources>

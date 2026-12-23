@@ -23,9 +23,12 @@ import java.io.ObjectOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 
@@ -38,7 +41,20 @@ import static com.Bands70k.staticVariables.context;
 public class scheduleAlertHandler {
 
     private static String staticBandName;
+    private static final Object rebuildLock = new Object();
+    private static volatile boolean rerunRequested = false;
+    private static final long FIVE_DAY_WINDOW_MS = 5L * 24L * 60L * 60L * 1000L;
+    private static Map<String, String> defaultAttendanceSnapshot = new HashMap<String, String>();
     private Map<Integer, String> alarmStorageStringHash = new HashMap<Integer, String>();
+
+    /**
+     * Rebuild local show alerts from the current schedule, ranks, and attendance.
+     * Safe to call from launch, true sleep, and true wake.
+     */
+    public static void rebuildLocalAlerts(String reason) {
+        Log.i("SchedNotications", "rebuildLocalAlerts reason=" + reason);
+        new scheduleAlertHandler().execute();
+    }
 
     /**
      * Default constructor for scheduleAlertHandler. Sets up notification channels if needed.
@@ -94,90 +110,202 @@ public class scheduleAlertHandler {
      * Schedules alerts for all upcoming events based on user preferences.
      */
     public void scheduleAlerts(){
-
-        if (staticVariables.schedulingAlert == false) {
+        synchronized (rebuildLock) {
+            if (staticVariables.schedulingAlert) {
+                rerunRequested = true;
+                Log.d("SchedNotications", "scheduleAlerts already running; rerun requested");
+                return;
+            }
             staticVariables.schedulingAlert = true;
-            clearAlerts();
+        }
 
-            Calendar cal = Calendar.getInstance();
-            long currentEpoch = cal.getTime().getTime();
-            currentEpoch = currentEpoch / 1000;
-
-            if (BandInfo.scheduleRecords != null) {
-                if (BandInfo.scheduleRecords.keySet().size() > 0) {
-                    for (String bandName : BandInfo.scheduleRecords.keySet()) {
-
-                        Iterator entries = BandInfo.scheduleRecords.get(bandName).scheduleByTime.entrySet().iterator();
-                        while (entries.hasNext()) {
-                            Map.Entry thisEntry = (Map.Entry) entries.next();
-                            Object key = thisEntry.getKey();
-
-                            scheduleHandler scheduleDetails = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(key);
-                            shipNotifications.unuiqueNumber++;
-
-                            Long alertTime = Long.valueOf(key.toString());// - (Long.valueOf(preferences.getMinBeforeToAlert())) * 60 * 100);
-
-                            boolean showAlerts = scheduleAlertHandler.showAlert(scheduleDetails, bandName);
-                            if (alertTime > 0 && showAlerts == true) {
-
-                                String alertMessage = bandName + " has a " + scheduleDetails.getShowType() + " in " + staticVariables.preferences.getMinBeforeToAlert() + " min at the " + scheduleDetails.getShowLocation();
-                                // Stable per-event key avoids collisions for same band/location across different days/times.
-                                String alertKey = bandName
-                                        + "|" + scheduleDetails.getShowDay()
-                                        + "|" + scheduleDetails.getShowType()
-                                        + "|" + scheduleDetails.getShowLocation()
-                                        + "|" + scheduleDetails.getEpochStart();
-
-                                SimpleDateFormat alertDateTime = new SimpleDateFormat("MM/dd/yyyy HH:mm:ss");
-                                alertDateTime.setTimeZone(TimeZone.getTimeZone("PST8PDT"));
-                                String alertDateTimeText = alertDateTime.format(new Date(alertTime));
-
-                                Log.d("SchedNotications", "Current Epoch in miliseconds = " + currentEpoch);
-                                //convert time from mili second
-
-                                alertTime = alertTime / 1000;
-
-                                Log.d("SchedNotications", "Current Epoch in seconds = " + currentEpoch);
-
-                                //if (alertTime > currentEpoch) {
-                                    int delay = (int) (alertTime - currentEpoch) - (((staticVariables.preferences.getMinBeforeToAlert()) * 60));
-                                    //int delayInseconds = (delay / 1000);
-
-                                    Log.d("SchedNotications", bandName + " Alerttime of Epoch is " + String.valueOf(alertTime) + " - " + currentEpoch + " delay is " + delay);
-
-                                    // If we're slightly late (<= 5 min), fire immediately; otherwise drop stale alert.
-                                    if (delay <= 0) {
-                                        int latenessSeconds = -delay;
-                                        if (latenessSeconds <= 300) {
-                                            Log.d("SchedNotications", "Late-window alert (" + latenessSeconds + "s late) for " + bandName + " - scheduling immediate fire");
-                                            delay = 1;
-                                        } else {
-                                            Log.d("SchedNotications", bandName + " alert skipped - stale by " + latenessSeconds + "s (>300s)");
-                                            delay = -1;
-                                        }
-                                    }
-
-                                    if (delay > 0 && delay < 604800) {
-                                        Log.d("SchedNotications", "!Timing1 " + String.valueOf(delay) + " - " + bandName + " perferences returned " + showAlerts + ":" + alertDateTimeText);
-
-                                        sendLocalAlert(alertMessage, delay, alertKey);
-
-                                    } else {
-                                        Log.d("SchedNotications", bandName + " delay is too long or short " + String.valueOf(delay));
-
-                                    }
-                                //} else {
-                                //    Log.d("SchedNotications", bandName + " Not adding  Alerttime of Epoch is " + String.valueOf(alertTime) + " - " + currentEpoch);
-
-                                //}
-
-                            }
-                        }
-                    }
+        boolean rerunAfterFinish = false;
+        try {
+            do {
+                synchronized (rebuildLock) {
+                    rerunRequested = false;
+                }
+                rebuildAlertsWithoutClearingFirst();
+            } while (consumeRerunRequest());
+        } finally {
+            synchronized (rebuildLock) {
+                staticVariables.schedulingAlert = false;
+                if (rerunRequested) {
+                    rerunRequested = false;
+                    rerunAfterFinish = true;
                 }
             }
-            saveAlarmStrings(alarmStorageStringHash);
-            staticVariables.schedulingAlert = false;
+        }
+        if (rerunAfterFinish) {
+            scheduleAlerts();
+        }
+    }
+
+    private boolean consumeRerunRequest() {
+        synchronized (rebuildLock) {
+            return rerunRequested;
+        }
+    }
+
+    /**
+     * Builds the desired alert map, schedules those alarms, then cancels only stale IDs.
+     * Existing alarms stay in place until replacements are scheduled.
+     */
+    private void rebuildAlertsWithoutClearingFirst() {
+        if (BandInfo.scheduleRecords == null || BandInfo.scheduleRecords.keySet().size() == 0) {
+            Log.d("SchedNotications", "scheduleAlerts skipped — schedule data is empty");
+            return;
+        }
+
+        Map<Integer, String> previousAlarms = loadAlarmStringStorage();
+        Map<Integer, String> nextAlarms = new HashMap<Integer, String>();
+        staticVariables.alertMessages.clear();
+        loadDefaultAlertData();
+
+        long nowMs = Calendar.getInstance().getTime().getTime();
+        long currentEpoch = nowMs / 1000;
+        boolean anyEventInWindow = hasEventStartingWithinFiveDays(nowMs);
+
+        if (!anyEventInWindow) {
+            Log.i("SchedNotications", "No events start within 5 days — pruning local show alerts");
+            saveAlarmStrings(nextAlarms);
+            cancelAlarms(previousAlarms);
+            return;
+        }
+
+        List<PendingAlertCandidate> candidates = new ArrayList<PendingAlertCandidate>();
+        for (String bandName : BandInfo.scheduleRecords.keySet()) {
+            Iterator entries = BandInfo.scheduleRecords.get(bandName).scheduleByTime.entrySet().iterator();
+            while (entries.hasNext()) {
+                Map.Entry thisEntry = (Map.Entry) entries.next();
+                Object key = thisEntry.getKey();
+
+                scheduleHandler scheduleDetails = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(key);
+                shipNotifications.unuiqueNumber++;
+
+                Long eventStartMs = scheduleDetails.getEpochStart();
+                if (eventStartMs == null || eventStartMs <= 0) {
+                    eventStartMs = Long.valueOf(key.toString());
+                }
+                if (!eventStartsWithinFiveDays(eventStartMs, nowMs)) {
+                    continue;
+                }
+
+                boolean showAlerts = scheduleAlertHandler.showAlert(scheduleDetails, bandName);
+                if (eventStartMs > 0 && showAlerts) {
+                    candidates.add(new PendingAlertCandidate(bandName, scheduleDetails, eventStartMs));
+                }
+            }
+        }
+
+        Collections.sort(candidates, new Comparator<PendingAlertCandidate>() {
+            @Override
+            public int compare(PendingAlertCandidate left, PendingAlertCandidate right) {
+                int byTime = Long.compare(left.eventStartMs, right.eventStartMs);
+                if (byTime != 0) {
+                    return byTime;
+                }
+                return left.alertKey.compareTo(right.alertKey);
+            }
+        });
+
+        for (PendingAlertCandidate candidate : candidates) {
+            scheduleHandler scheduleDetails = candidate.scheduleDetails;
+            String bandName = candidate.bandName;
+            String alertMessage = bandName + " has a " + scheduleDetails.getShowType() + " in " + staticVariables.preferences.getMinBeforeToAlert() + " min at the " + scheduleDetails.getShowLocation();
+            long alertTimeSeconds = candidate.eventStartMs / 1000;
+            int delay = (int) (alertTimeSeconds - currentEpoch) - (((staticVariables.preferences.getMinBeforeToAlert()) * 60));
+
+            Log.d("SchedNotications", bandName + " Alerttime of Epoch is " + String.valueOf(alertTimeSeconds) + " - " + currentEpoch + " delay is " + delay);
+
+            if (delay <= 0) {
+                int latenessSeconds = -delay;
+                if (latenessSeconds <= 300) {
+                    Log.d("SchedNotications", "Late-window alert (" + latenessSeconds + "s late) for " + bandName + " - scheduling immediate fire");
+                    delay = 1;
+                } else {
+                    Log.d("SchedNotications", bandName + " alert skipped - stale by " + latenessSeconds + "s (>300s)");
+                    delay = -1;
+                }
+            }
+
+            if (delay > 0) {
+                sendLocalAlert(alertMessage, delay, candidate.alertKey);
+            } else {
+                Log.d("SchedNotications", bandName + " delay is too long or short " + String.valueOf(delay));
+            }
+        }
+
+        nextAlarms.putAll(alarmStorageStringHash);
+        saveAlarmStrings(nextAlarms);
+        cancelAlarms(previousAlarms);
+    }
+
+    private static final class PendingAlertCandidate {
+        final String bandName;
+        final scheduleHandler scheduleDetails;
+        final long eventStartMs;
+        final String alertKey;
+
+        PendingAlertCandidate(String bandName, scheduleHandler scheduleDetails, long eventStartMs) {
+            this.bandName = bandName;
+            this.scheduleDetails = scheduleDetails;
+            this.eventStartMs = eventStartMs;
+            this.alertKey = bandName
+                    + "|" + scheduleDetails.getShowDay()
+                    + "|" + scheduleDetails.getShowType()
+                    + "|" + scheduleDetails.getShowLocation()
+                    + "|" + scheduleDetails.getEpochStart();
+        }
+    }
+
+    private boolean hasEventStartingWithinFiveDays(long nowMs) {
+        for (String bandName : BandInfo.scheduleRecords.keySet()) {
+            if (BandInfo.scheduleRecords.get(bandName) == null || BandInfo.scheduleRecords.get(bandName).scheduleByTime == null) {
+                continue;
+            }
+            for (Object key : BandInfo.scheduleRecords.get(bandName).scheduleByTime.keySet()) {
+                scheduleHandler scheduleDetails = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(key);
+                Long eventStartMs = scheduleDetails != null ? scheduleDetails.getEpochStart() : null;
+                if (eventStartMs == null || eventStartMs <= 0) {
+                    try {
+                        eventStartMs = Long.valueOf(key.toString());
+                    } catch (Exception ignored) {
+                        continue;
+                    }
+                }
+                if (eventStartsWithinFiveDays(eventStartMs, nowMs)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean eventStartsWithinFiveDays(long eventStartMs, long nowMs) {
+        long delta = eventStartMs - nowMs;
+        return delta >= 0 && delta <= FIVE_DAY_WINDOW_MS;
+    }
+
+    private void cancelAlarms(Map<Integer, String> alarms) {
+        if (alarms == null || alarms.isEmpty()) {
+            return;
+        }
+        try {
+            AlarmManager clearAlarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            for (Integer id : alarms.keySet()) {
+                String alertKey = alarms.get(id);
+                Notification tempNotification = getNotification(context.getString(R.string.app_name));
+                Intent notificationIntent = new Intent(context, NotificationPublisher.class);
+                notificationIntent.putExtra(NotificationPublisher.NOTIFICATION, tempNotification);
+                notificationIntent.putExtra("messageText", context.getString(R.string.app_name));
+                notificationIntent.setAction(alertKey);
+                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, id, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
+                Log.d("clearLocalAlerts", "Clearing alert " + id.toString());
+                clearAlarm.cancel(pendingIntent);
+            }
+        } catch (Exception error) {
+            Log.e("SchedNotications", "Failed pruning stale alerts " + error.getLocalizedMessage());
         }
     }
 
@@ -293,12 +421,30 @@ public class scheduleAlertHandler {
         }
     }
 
+    private static void loadDefaultAlertData() {
+        rankStore.invalidateDefaultRankingsCache();
+        rankStore.getDefaultBandRankings();
+        showsAttended attendanceLoader = staticVariables.attendedHandler != null
+                ? staticVariables.attendedHandler
+                : new showsAttended();
+        Map<String, String> loaded = attendanceLoader.loadDefaultShowsAttended();
+        defaultAttendanceSnapshot = loaded != null ? loaded : new HashMap<String, String>();
+        Log.d("SchedNotications", "Loaded Default profile data for alerts: ranks="
+                + rankStore.getDefaultBandRankings().size()
+                + " attendance=" + defaultAttendanceSnapshot.size());
+    }
+
     public static boolean showAlert(scheduleHandler scheduleDetails, String bandName) {
 
         staticBandName = bandName;
         Calendar cal = Calendar.getInstance();
 
-        String attendStatus = staticVariables.attendedHandler.getShowAttendedStatus(bandName,
+        showsAttended attendanceLoader = staticVariables.attendedHandler != null
+                ? staticVariables.attendedHandler
+                : new showsAttended();
+        String attendStatus = attendanceLoader.getShowAttendedStatusFromMap(
+                defaultAttendanceSnapshot,
+                bandName,
                 scheduleDetails.getShowLocation(),
                 scheduleDetails.getStartTimeString(),
                 scheduleDetails.getShowType(),
@@ -315,7 +461,7 @@ public class scheduleAlertHandler {
             return false;
         }
 
-        String rank = rankStore.getRankForBand(bandName);
+        String rank = rankStore.getDefaultRankForBand(bandName);
 
         if (checkEventType(scheduleDetails) == false){
             //Log.d("SchedNotications", "!Timing " + bandName + " rejected based on event type of " + scheduleDetails.getShowType());
@@ -387,34 +533,12 @@ public class scheduleAlertHandler {
     }
 
     public void clearAlerts (){
-
         try {
             Log.d("clearLocalAlerts", "Looping through previosu alerts");
-
-            Map<Integer, String> alarmStorageStringHash = loadAlarmStringStorage();
-
-            AlarmManager clearAlarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-
-            for (Integer id : alarmStorageStringHash.keySet()) {
-
-                String alertKey = alarmStorageStringHash.get(id);
-                Notification tempNotification = getNotification(context.getString(R.string.app_name));
-
-                Intent notificationIntent = new Intent(context, NotificationPublisher.class);
-                notificationIntent.putExtra(NotificationPublisher.NOTIFICATION, tempNotification);
-                notificationIntent.putExtra("messageText", context.getString(R.string.app_name));
-                notificationIntent.setAction(alertKey);
-
-                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, id, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
-
-                Log.d("clearLocalAlerts", "Clearing alert " + id.toString());
-                clearAlarm.cancel(pendingIntent);
-            }
-
+            Map<Integer, String> storedAlarms = loadAlarmStringStorage();
+            cancelAlarms(storedAlarms);
             staticVariables.alertMessages.clear();
-            staticVariables.alertTracker = 0;
             alarmStorageStringHash.clear();
-
             saveAlarmStrings(alarmStorageStringHash);
         } catch (Exception error){
             Log.e("SchedNotications", "Something has gone wrong " + error.getLocalizedMessage() + "\n" + error.fillInStackTrace());

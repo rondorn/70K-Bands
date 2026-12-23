@@ -741,12 +741,8 @@ public class preferenceLayout  extends Activity {
                                         FileHandler70k.descriptionMapFile.delete();
                                     } catch (Exception ignored) {}
 
-                                    // Erase existing alerts (events change with year)
-                                    try {
-                                        Log.d("preferenceLayout", "Erasing alerts");
-                                        scheduleAlertHandler alerts = new scheduleAlertHandler();
-                                        alerts.clearAlerts();
-                                    } catch (Exception ignored) {}
+                                    // Keep existing alerts until the new year's schedule is loaded, then rebuild.
+                                    Log.d("preferenceLayout", "Deferring alert rebuild until year-change schedule is ready");
 
                                     // Download the 3 year-change files BEFORE offering band/event view choice:
                                     // - band CSV

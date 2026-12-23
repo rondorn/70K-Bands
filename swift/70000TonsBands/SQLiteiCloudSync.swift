@@ -41,13 +41,7 @@ class SQLiteiCloudSync {
             return
         }
         
-        // CRITICAL: Only sync when Default profile is active
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            print("☁️ [ICLOUD_SKIP] Active profile is '\(activeProfile)' (not Default) - skipping iCloud sync")
-            completion()
-            return
-        }
+        // iCloud always syncs Default data, even while a shared profile is on screen.
         
         // Check if iCloud is enabled
         let iCloudHandler = iCloudDataHandler()
@@ -119,13 +113,7 @@ class SQLiteiCloudSync {
             return
         }
         
-        // CRITICAL: Only sync when Default profile is active
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            print("☁️ [ICLOUD_SKIP] Active profile is '\(activeProfile)' (not Default) - skipping iCloud sync")
-            DispatchQueue.main.async { completion?() }
-            return
-        }
+        // iCloud always syncs Default data, even while a shared profile is on screen.
         
         // Check if iCloud is enabled
         let iCloudHandler = iCloudDataHandler()
@@ -179,15 +167,8 @@ class SQLiteiCloudSync {
     /// - Parameters:
     ///   - bandName: The band name
     ///   - priority: The priority value
-    /// - Returns: True if written, false if skipped (not Default profile or iCloud disabled)
+    /// - Returns: True if written, false if skipped (iCloud disabled or blocked)
     func writePriorityToiCloud(bandName: String, priority: Int) -> Bool {
-        // CRITICAL: Only sync when Default profile is active
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            print("☁️ [ICLOUD_SKIP] Active profile is '\(activeProfile)' (not Default) - skipping priority write")
-            return false
-        }
-        
         // Check if iCloud is enabled
         let iCloudHandler = iCloudDataHandler()
         guard iCloudHandler.checkForIcloud() else {
@@ -242,15 +223,8 @@ class SQLiteiCloudSync {
     /// - Parameters:
     ///   - eventIndex: The event identifier (format: "bandName:location:startTime:eventType:eventYear")
     ///   - status: The attendance status (can be "status:timestamp" or just "status")
-    /// - Returns: True if written, false if skipped (not Default profile or iCloud disabled)
+    /// - Returns: True if written, false if skipped (iCloud disabled or blocked)
     func writeAttendanceRecordToiCloud(eventIndex: String, status: String) -> Bool {
-        // CRITICAL: Only sync when Default profile is active
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            print("☁️ [ICLOUD_SKIP] Active profile is '\(activeProfile)' (not Default) - skipping attendance write")
-            return false
-        }
-        
         // Check if iCloud is enabled
         let iCloudHandler = iCloudDataHandler()
         guard iCloudHandler.checkForIcloud() else {
@@ -334,13 +308,7 @@ class SQLiteiCloudSync {
             return
         }
         
-        // CRITICAL: Only sync when Default profile is active
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            print("☁️ [ICLOUD_SKIP] Active profile is '\(activeProfile)' (not Default) - skipping iCloud sync")
-            completion()
-            return
-        }
+        // iCloud always syncs Default data, even while a shared profile is on screen.
         
         // Check if iCloud is enabled
         let iCloudHandler = iCloudDataHandler()
@@ -417,11 +385,6 @@ class SQLiteiCloudSync {
             DispatchQueue.main.async { completion() }
             return
         }
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            DispatchQueue.main.async { completion() }
-            return
-        }
         let iCloudHandler = iCloudDataHandler()
         guard iCloudHandler.checkForIcloud() else {
             DispatchQueue.main.async { completion() }
@@ -473,13 +436,7 @@ class SQLiteiCloudSync {
             return
         }
         
-        // CRITICAL: Only sync when Default profile is active
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            print("☁️ [ICLOUD_SKIP] Active profile is '\(activeProfile)' (not Default) - skipping iCloud sync")
-            DispatchQueue.main.async { completion?() }
-            return
-        }
+        // iCloud always syncs Default data, even while a shared profile is on screen.
         
         // Check if iCloud is enabled
         let iCloudHandler = iCloudDataHandler()
@@ -608,7 +565,7 @@ class SQLiteiCloudSync {
         
         print("☁️ Converted status: \(statusString) -> \(status)")
         
-        let localStatus = attendanceManager.getAttendanceStatusByIndex(index: attendanceIndex)
+        let localStatus = attendanceManager.getAttendanceStatusByIndex(index: attendanceIndex, profileName: "Default")
         let localTimestamp = localAttendanceLastModified(for: attendanceIndex)
         print("☁️ Local attendance state for \(attendanceIndex): status=\(localStatus), timestamp=\(localTimestamp)")
         
@@ -628,7 +585,7 @@ class SQLiteiCloudSync {
             index: attendanceIndex,
             status: status,
             timestamp: timestamp,
-            profileName: nil
+            profileName: "Default"
         )
         
         print("✅ Updated attendance from iCloud: \(attendanceIndex) -> \(status)")
@@ -664,7 +621,7 @@ class SQLiteiCloudSync {
         
         // Get local data to determine if we should restore from iCloud
         let localTimestamp = priorityManager.getPriorityLastChange(for: bandName)
-        let currentPriority = priorityManager.getPriority(for: bandName)
+        let currentPriority = priorityManager.getPriority(for: bandName, profileName: "Default")
         
         print("☁️ Local state for \(bandName): priority=\(currentPriority), timestamp=\(localTimestamp)")
         
@@ -708,13 +665,7 @@ class SQLiteiCloudSync {
     
     /// Performs a complete two-way sync between SQLite and iCloud
     func performFullSync(completion: @escaping () -> Void) {
-        // CRITICAL: Only sync when Default profile is active
-        let activeProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
-        guard activeProfile == "Default" else {
-            print("☁️ [ICLOUD_SKIP] Active profile is '\(activeProfile)' (not Default) - skipping iCloud sync")
-            completion()
-            return
-        }
+        // iCloud always syncs Default data, even while a shared profile is on screen.
         
         // Check if iCloud is enabled
         let iCloudHandler = iCloudDataHandler()

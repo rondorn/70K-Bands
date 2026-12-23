@@ -27,6 +27,7 @@ public class rankStore {
     private static File bandRankingsFile = FileHandler70k.bandRankings;
     private static File bandRankingsFileBackup = FileHandler70k.bandRankingsBk;
     private static String currentLoadedProfile = null;  // Track which profile is currently loaded
+    private static Map<String, String> defaultBandRankingsCache = null;
 
     /**
      * Returns priority for AI schedule builder: 1=Must, 2=Might, 3=Wont, 0=unknown.
@@ -82,18 +83,65 @@ public class rankStore {
      * Gets the correct file paths based on active profile
      */
     private static File[] getFilesForActiveProfile() {
-        String activeProfile = SharedPreferencesManager.getInstance().getActivePreferenceSource();
-        
-        if ("Default".equals(activeProfile)) {
-            // Use standard files for Default profile
+        return getFilesForProfile(SharedPreferencesManager.getInstance().getActivePreferenceSource());
+    }
+
+    private static File[] getFilesForProfile(String profileKey) {
+        if (profileKey == null || "Default".equals(profileKey)) {
             return new File[]{FileHandler70k.bandRankings, FileHandler70k.bandRankingsBk};
-        } else {
-            // Use profile-specific files
-            File profileDir = new File(Bands70k.getAppContext().getFilesDir(), "profiles/" + activeProfile);
-            File prioritiesFile = new File(profileDir, "bandRankings.txt");
-            File prioritiesBackup = new File(profileDir, "bandRankings.bk");
-            return new File[]{prioritiesFile, prioritiesBackup};
         }
+        File profileDir = new File(Bands70k.getAppContext().getFilesDir(), "profiles/" + profileKey);
+        File prioritiesFile = new File(profileDir, "bandRankings.txt");
+        File prioritiesBackup = new File(profileDir, "bandRankings.bk");
+        return new File[]{prioritiesFile, prioritiesBackup};
+    }
+
+    /**
+     * Loads Default profile rankings without changing the viewed profile cache.
+     */
+    public static synchronized Map<String, String> getDefaultBandRankings() {
+        if (defaultBandRankingsCache == null) {
+            File[] files = getFilesForProfile("Default");
+            Map<String, String> loaded = readRankingsFile(files[0]);
+            if (loaded.isEmpty()) {
+                loaded = readRankingsFile(files[1]);
+            }
+            defaultBandRankingsCache = loaded;
+        }
+        return defaultBandRankingsCache;
+    }
+
+    public static String getDefaultRankForBand(String bandName) {
+        String ranking = getDefaultBandRankings().get(bandName);
+        if (ranking == null) {
+            return "";
+        }
+        return staticVariables.getRankIcon(ranking);
+    }
+
+    public static synchronized void invalidateDefaultRankingsCache() {
+        defaultBandRankingsCache = null;
+    }
+
+    private static Map<String, String> readRankingsFile(File file) {
+        Map<String, String> loaded = new HashMap<String, String>();
+        if (file == null || !file.exists()) {
+            return loaded;
+        }
+        try {
+            BufferedReader br = new BufferedReader(new FileReader(file));
+            String line;
+            while ((line = br.readLine()) != null) {
+                String[] rowData = line.split(":");
+                if (rowData.length >= 2) {
+                    loaded.put(rowData[0], rowData[1]);
+                }
+            }
+            br.close();
+        } catch (Exception error) {
+            Log.e("rankStore", "Unable to read rankings from " + file.getPath() + ": " + error.getMessage());
+        }
+        return loaded;
     }
     
     /**
@@ -174,6 +222,9 @@ public class rankStore {
             stream.close();
             
             Log.d("writingBandRankings", "💾 [PROFILE_SAVE] Saved to profile '" + activeProfile + "': " + mainFile.getPath());
+            if ("Default".equals(activeProfile)) {
+                invalidateDefaultRankingsCache();
+            }
 
         } catch (Exception error) {
             Log.e("writingBandRankings", error.getMessage());

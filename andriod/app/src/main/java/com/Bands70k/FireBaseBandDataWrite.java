@@ -170,8 +170,9 @@ public class FireBaseBandDataWrite {
             return;
         }
 
+        rankStore.invalidateDefaultRankingsCache();
         for (String bandName: bandNames) {
-            String ranking = rankStore.getRankForBand(bandName);
+            String ranking = rankStore.getDefaultRankForBand(bandName);
 
             if (ranking == staticVariables.mustSeeIcon){
                 ranking = "Must";

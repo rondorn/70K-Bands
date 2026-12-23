@@ -60,30 +60,32 @@ final class LocalNotificationRebuildCoordinator {
         rebuildReadinessSnapshot() == "ready"
     }
 
-    /// Home button — start while app is still active if work is pending.
+    /// Home button / lock — start rebuild while the app still has CPU.
     func startLocalAlertsEarlyIfNeeded() {
+        BackgroundWorkMonitor.shared.markLocalAlertsPending(context: "resign-active")
         runForegroundRebuildIfNeeded(reason: "resign-active")
     }
 
-    /// After background task was killed or app returns with pending work.
+    /// True wake: rebuild from the latest ranks, attendance, and schedule.
     func recoverLocalAlertsOnForeground() {
         if let lastTrigger = lastForegroundRecoveryTrigger,
            Date().timeIntervalSince(lastTrigger) < foregroundRecoveryDebounceSeconds {
             return
         }
         lastForegroundRecoveryTrigger = Date()
+        BackgroundWorkMonitor.shared.markLocalAlertsPending(context: "foreground-recovery")
         runForegroundRebuildIfNeeded(reason: "foreground-recovery")
     }
 
     private func runForegroundRebuildIfNeeded(reason: String) {
-        guard BackgroundWorkMonitor.shared.hasPendingLocalAlerts() else { return }
         guard Self.canRebuildLocalAlertsNow() else {
             print("🔔 [LOCAL_ALERTS] foreground rebuild skipped — \(Self.rebuildReadinessSnapshot()) (\(reason))")
             return
         }
         if rebuildInProgress {
-            print("🔔 [LOCAL_ALERTS] resetting stale in-flight rebuild for \(reason)")
-            rebuildInProgress = false
+            print("🔔 [LOCAL_ALERTS] rebuild already in flight for \(reason); coalescing")
+            rerunRequested = true
+            return
         }
         print("🔔 [LOCAL_ALERTS] foreground rebuild starting reason='\(reason)'")
         performRebuild(reason: reason, completion: nil)
@@ -91,10 +93,7 @@ final class LocalNotificationRebuildCoordinator {
 
     /// Called from AppDelegate when entering background.
     func runBackgroundRebuildIfNeeded(application: UIApplication, reason: String) {
-        guard BackgroundWorkMonitor.shared.hasPendingLocalAlerts() else {
-            print("🔔 [LOCAL_ALERTS] skip background rebuild — not pending")
-            return
-        }
+        BackgroundWorkMonitor.shared.markLocalAlertsPending(context: reason)
         guard Self.canRebuildLocalAlertsNow() else {
             print("🔔 [LOCAL_ALERTS] skip background rebuild — \(Self.rebuildReadinessSnapshot())")
             scheduleBackgroundRebuildRetry(application: application, reason: reason)
@@ -145,19 +144,23 @@ final class LocalNotificationRebuildCoordinator {
 
         DispatchQueue.global(qos: .userInitiated).async {
             let localNotification = localNoticationHandler()
-            localNotification.clearNotifications()
-            localNotification.addNotifications()
+            let finished = localNotification.syncLocalShowAlerts()
 
             self.coordinatorQueue.async {
                 self.rebuildInProgress = false
-                BackgroundWorkMonitor.shared.clearLocalAlertsPending()
-                print("🔔 [LOCAL_ALERTS] completed reason='\(reason)'")
+                if finished {
+                    BackgroundWorkMonitor.shared.clearLocalAlertsPending()
+                    print("🔔 [LOCAL_ALERTS] completed reason='\(reason)'")
+                } else {
+                    BackgroundWorkMonitor.shared.markLocalAlertsPending(context: "rebuild-incomplete")
+                    print("🔔 [LOCAL_ALERTS] incomplete reason='\(reason)' — pending kept for wake recovery")
+                }
                 completion?()
 
                 if self.rerunRequested {
                     self.rerunRequested = false
-                    print("🔔 [LOCAL_ALERTS] coalesced rerun — marking pending for next background")
-                    self.markLocalAlertsPending(reason: "coalesced-rerun")
+                    print("🔔 [LOCAL_ALERTS] coalesced rerun")
+                    self.performRebuild(reason: "coalesced-rerun", completion: nil)
                 }
             }
         }
@@ -229,9 +232,9 @@ class localNoticationHandler {
     func willAddToNotifications(_ bandName: String, eventType :String, startTime: String, location:String) -> Bool{
         var alertStatus = false
         
-        // Cache active profile for this operation
+        // Alerts always use Default, even while a shared profile is on screen.
         if cachedActiveProfile == nil {
-            cachedActiveProfile = SharedPreferencesManager.shared.getActivePreferenceSource()
+            cachedActiveProfile = "Default"
         }
         
         // Build attendance index for caching
@@ -242,7 +245,7 @@ class localNoticationHandler {
         if let cached = cachedAttendances[attendanceIndex] {
             attendedStatus = cached
         } else {
-            attendedStatus = attendedHandle.getShowAttendedStatus(band: bandName, location: location, startTime: startTime, eventType: eventType, eventYearString: String(eventYear))
+            attendedStatus = attendedHandle.getShowAttendedStatus(band: bandName, location: location, startTime: startTime, eventType: eventType, eventYearString: String(eventYear), profileName: "Default")
             cachedAttendances[attendanceIndex] = attendedStatus
         }
         
@@ -290,7 +293,7 @@ class localNoticationHandler {
             priority = cached
         } else {
             let priorityManager = SQLitePriorityManager.shared
-            priority = priorityManager.getPriority(for: bandName)
+            priority = priorityManager.getPriority(for: bandName, profileName: "Default")
             cachedPriorities[bandName] = priority
         }
         
@@ -429,163 +432,266 @@ class localNoticationHandler {
         alertTextMessage = note + " from " + name + " is holding a clinic at the " + locationName + " starting at " + formatTimeValue(timeValue: startingTime)
     }
     
+    /// Five-day horizon for building local show alerts.
+    static let localAlertScheduleWindow: TimeInterval = 5 * 24 * 60 * 60
+    static let localShowAlertIdentifierPrefix = "localShowAlert|"
+    private static let maxPendingLocalNotifications = 64
+
     /**
      Adds notifications for all eligible events in the schedule.
      TIMEZONE FIX: Recalculates event times using current timezone, not pre-calculated values.
      This ensures notifications fire at the correct local time even after timezone changes.
      */
     func addNotifications(){
-        
-        print ("✅ [THREAD_SAFE] addNotifications: No locking needed with SQLite")
+        _ = syncLocalShowAlerts()
+    }
 
-        // Clear cache at start of notification generation
+    /// Builds the desired alert map, schedules or replaces those alerts, then prunes stale IDs.
+    /// Never clears the full pending set first, so a background kill cannot wipe every alert.
+    @discardableResult
+    func syncLocalShowAlerts() -> Bool {
+        print ("✅ [THREAD_SAFE] syncLocalShowAlerts: No locking needed with SQLite")
         clearAlertCache()
 
-        var eventsScanned = 0
-        var eventsEligible = 0
-        var alertsScheduled = 0
-        var skippedPast = 0
-        var parseFallbackUsed = 0
-
-        // YEAR CHANGE / CSV DOWNLOAD GUARD:
-        // Avoid generating notifications while the year-change pipeline is importing schedule/band data.
-        // This prevents lock contention and “deadlock-like” hangs during year switches.
         if MasterViewController.isYearChangeInProgress {
-            print("🚫 [YEAR_CHANGE] addNotifications: Skipping - year change in progress")
-            return
+            print("🚫 [YEAR_CHANGE] syncLocalShowAlerts: Skipping - year change in progress")
+            return false
         }
         if MasterViewController.isCsvDownloadInProgress {
-            print("🚫 [YEAR_CHANGE] addNotifications: Skipping - CSV download in progress")
-            return
+            print("🚫 [YEAR_CHANGE] syncLocalShowAlerts: Skipping - CSV download in progress")
+            return false
         }
 
-        // CURRENT YEAR ONLY:
-        // Notifications are only meaningful for the current sailing year.
-        // If the user is browsing a past year, skip notification generation entirely.
         let currentYearFromPointer = getCachedPointerEventYear()
         if eventYear > 0, currentYearFromPointer > 0, eventYear != currentYearFromPointer {
-            print("🚫 [ALERTS] addNotifications: Skipping - non-current year selected (eventYear=\(eventYear), current=\(currentYearFromPointer))")
-            return
+            print("🚫 [ALERTS] syncLocalShowAlerts: Skipping - non-current year selected (eventYear=\(eventYear), current=\(currentYearFromPointer))")
+            return false
         }
-        
-        // Don't add notifications if schedule data is empty or inconsistent
-        let bandCount = schedule.schedulingData.count
+
         if schedule.schedulingData.isEmpty {
-            print("[YEAR_CHANGE_DEBUG] addNotifications: Skipping - schedule data is empty")
-            return
+            print("[YEAR_CHANGE_DEBUG] syncLocalShowAlerts: Skipping - schedule data is empty")
+            return false
         }
-        print("🔔 [LOCAL_ALERTS] addNotifications scanning \(bandCount) bands")
-        
-        // ✅ DEADLOCK FIX: Removed scheduleQueue.sync - SQLite is thread-safe, no blocking needed
-        if (schedule.schedulingData.isEmpty == false){
-                for bandName in schedule.schedulingData{
-                    guard let bandSchedule = schedule.schedulingData[bandName.0] else {
-                        print("[YEAR_CHANGE_DEBUG] addNotifications: Skipping band \(bandName.0) - no schedule data")
-                        continue
-                    }
-                    
-                    for startTime in bandSchedule{
-                        eventsScanned += 1
-                        //print ("Adding notificaiton \(bandName) Date provided is \(alertTime)")
-                        if (startTime.0.isZero == false && bandName.0.isEmpty == false && typeField.isEmpty == false){
-                            
-                            guard let eventData = schedule.schedulingData[bandName.0]?[startTime.0],
-                                  let eventTypeValue = eventData[typeField],
-                                  let startTimeValue = eventData[startTimeField],
-                                  let dateValue = eventData[dateField],
-                                  let locationValue = eventData[locationField],
-                                  !eventTypeValue.isEmpty else {
-                                print("[YEAR_CHANGE_DEBUG] addNotifications: Skipping event - missing required data for \(bandName.0) at \(startTime.0)")
-                                continue
-                            }
-                            
-                            // TIMEZONE FIX: Recalculate alert time using CURRENT timezone, not stored timeIndex
-                            // Fall back to the dictionary key (authoritative SQLite timeIndex) when parse fails.
-                            var recalculatedTimeIndex = calculateTimeIndexForAlert(date: dateValue, time: startTimeValue)
-                            if recalculatedTimeIndex == -1 {
-                                recalculatedTimeIndex = startTime.0
-                                parseFallbackUsed += 1
-                            }
-                            
-                            // Skip if we couldn't parse the time
-                            if recalculatedTimeIndex == -1 {
-                                continue
-                            }
-                            
-                            let alertTime = NSDate(timeIntervalSinceReferenceDate: recalculatedTimeIndex)
-                            
-                            let addToNoticication = willAddToNotifications(bandName.0, eventType: eventTypeValue, startTime: startTimeValue, location:locationValue)
-                            
-                            if (addToNoticication == true){
-                                eventsEligible += 1
-                                let compareResult = alertTime.compare(NSDate() as Date)
-                                if compareResult == ComparisonResult.orderedDescending {
-                                    getAlertMessage(bandName.0, indexValue: alertTime as Date)
-                                    let beforeCount = alertTracker.count
-                                    addNotification(message: alertTextMessage, showTime: alertTime)
-                                    if alertTracker.count > beforeCount {
-                                        alertsScheduled += 1
-                                    }
-                                } else {
-                                    skippedPast += 1
-                                    if bandName.0 == "Dirt" {
-                                        print("🔔 [LOCAL_ALERTS] Dirt skipped — show already passed (show=\(alertTime), now=\(Date()))")
-                                    }
-                                }
-                            } else if bandName.0 == "Dirt" {
-                                let priority = SQLitePriorityManager.shared.getPriority(for: bandName.0)
-                                print("🔔 [LOCAL_ALERTS] Dirt not eligible — type=\(eventTypeValue) priority=\(priority) shows=\(getAlertForShowsValue()) mustSee=\(getMustSeeAlertValue())")
-                            }
-                        }
-                    }
+
+        let desired = buildDesiredLocalShowAlerts()
+        return applyDesiredLocalShowAlerts(desired)
+    }
+
+    private struct DesiredLocalShowAlert {
+        let identifier: String
+        let message: String
+        let fireDate: Date
+    }
+
+    private func eventStartIsWithinAlertWindow(_ start: Date, now: Date = Date()) -> Bool {
+        let delta = start.timeIntervalSince(now)
+        return delta >= 0 && delta <= Self.localAlertScheduleWindow
+    }
+
+    private func localShowAlertIdentifier(bandName: String, date: String, eventType: String, location: String, startTime: String) -> String {
+        return Self.localShowAlertIdentifierPrefix + [bandName, date, eventType, location, startTime, String(eventYear)].joined(separator: "|")
+    }
+
+    private func buildDesiredLocalShowAlerts() -> [DesiredLocalShowAlert] {
+        var eventsScanned = 0
+        var eventsEligible = 0
+        var skippedPast = 0
+        var skippedOutsideWindow = 0
+        var parseFallbackUsed = 0
+        var desired: [DesiredLocalShowAlert] = []
+        var seenIdentifiers = Set<String>()
+        let now = Date()
+        let bandCount = schedule.schedulingData.count
+        print("🔔 [LOCAL_ALERTS] syncLocalShowAlerts scanning \(bandCount) bands")
+
+        var anyEventInWindow = false
+        for bandName in schedule.schedulingData {
+            guard let bandSchedule = schedule.schedulingData[bandName.0] else { continue }
+            for startTime in bandSchedule {
+                guard let eventData = bandSchedule[startTime.0],
+                      let startTimeValue = eventData[startTimeField],
+                      let dateValue = eventData[dateField] else { continue }
+                var recalculatedTimeIndex = calculateTimeIndexForAlert(date: dateValue, time: startTimeValue)
+                if recalculatedTimeIndex == -1 {
+                    recalculatedTimeIndex = startTime.0
+                }
+                if recalculatedTimeIndex == -1 { continue }
+                let startDate = Date(timeIntervalSinceReferenceDate: recalculatedTimeIndex)
+                if eventStartIsWithinAlertWindow(startDate, now: now) {
+                    anyEventInWindow = true
+                    break
                 }
             }
-        print("🔔 [LOCAL_ALERTS] addNotifications summary: bands=\(bandCount) scanned=\(eventsScanned) eligible=\(eventsEligible) scheduled=\(alertsScheduled) skippedPast=\(skippedPast) parseFallback=\(parseFallbackUsed)")
-        // ✅ DEADLOCK FIX: Removed closing brace of scheduleQueue.sync block
-    }
-    
-    func addNotification(message: String, showTime: NSDate) {
-        
-        if (alertTracker.contains(message) == false){
-            
-            alertTracker.append(message)
-            
-            let minBeforeAlert = getMinBeforeAlertValue()
-            
-            let alertTime = (Calendar.current as NSCalendar).date(
-                byAdding: .minute,
-                value: -minBeforeAlert,
-                to: showTime as Date,
-                options: NSCalendar.Options(rawValue: 0))
-            
-            let epocAlertTime = alertTime?.timeIntervalSince1970;
-            let epocCurrentTime = Date().timeIntervalSince1970
-            
-            let alertTimeInSeconds = epocAlertTime! - epocCurrentTime;
-            
-            if (alertTimeInSeconds > 0){
-                print ("sendLocalAlert! \(String(describing: epocAlertTime)) minus \(epocCurrentTime) equals \(alertTimeInSeconds)")
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: alertTimeInSeconds, repeats: false)
-                
-                let content = UNMutableNotificationContent()
-                content.body = message
-                content.sound = UNNotificationSound.init(named: UNNotificationSoundName(rawValue: "OnMyWayToDeath.wav"))
-                
-                let request = UNNotificationRequest(identifier: message, content: content, trigger: trigger)
-                
-                UNUserNotificationCenter.current().add(request)
-                
-                print ("sendLocalAlert! Adding alert \(message) for alert at \(alertTimeInSeconds) -n\(getMinBeforeAlertValue())")
-            } else if message.contains("Dirt") {
-                print("🔔 [LOCAL_ALERTS] Dirt alert skipped — lead time already passed (seconds=\(alertTimeInSeconds))")
+            if anyEventInWindow { break }
+        }
+
+        if !anyEventInWindow {
+            print("🔔 [LOCAL_ALERTS] no events start within 5 days — desired alert map is empty")
+            return []
+        }
+
+        for bandName in schedule.schedulingData {
+            guard let bandSchedule = schedule.schedulingData[bandName.0] else {
+                print("[YEAR_CHANGE_DEBUG] syncLocalShowAlerts: Skipping band \(bandName.0) - no schedule data")
+                continue
+            }
+
+            for startTime in bandSchedule {
+                eventsScanned += 1
+                if startTime.0.isZero || bandName.0.isEmpty { continue }
+
+                guard let eventData = schedule.schedulingData[bandName.0]?[startTime.0],
+                      let eventTypeValue = eventData[typeField],
+                      let startTimeValue = eventData[startTimeField],
+                      let dateValue = eventData[dateField],
+                      let locationValue = eventData[locationField],
+                      !eventTypeValue.isEmpty else {
+                    print("[YEAR_CHANGE_DEBUG] syncLocalShowAlerts: Skipping event - missing required data for \(bandName.0) at \(startTime.0)")
+                    continue
+                }
+
+                var recalculatedTimeIndex = calculateTimeIndexForAlert(date: dateValue, time: startTimeValue)
+                if recalculatedTimeIndex == -1 {
+                    recalculatedTimeIndex = startTime.0
+                    parseFallbackUsed += 1
+                }
+                if recalculatedTimeIndex == -1 { continue }
+
+                let showTime = Date(timeIntervalSinceReferenceDate: recalculatedTimeIndex)
+                if !eventStartIsWithinAlertWindow(showTime, now: now) {
+                    skippedOutsideWindow += 1
+                    continue
+                }
+
+                let addToNotification = willAddToNotifications(bandName.0, eventType: eventTypeValue, startTime: startTimeValue, location: locationValue)
+                if !addToNotification {
+                    if bandName.0 == "Dirt" {
+                        let priority = SQLitePriorityManager.shared.getPriority(for: bandName.0, profileName: "Default")
+                        print("🔔 [LOCAL_ALERTS] Dirt not eligible — type=\(eventTypeValue) priority=\(priority) shows=\(getAlertForShowsValue()) mustSee=\(getMustSeeAlertValue())")
+                    }
+                    continue
+                }
+
+                eventsEligible += 1
+                if showTime.compare(now) != .orderedDescending {
+                    skippedPast += 1
+                    continue
+                }
+
+                getAlertMessage(bandName.0, indexValue: showTime)
+                guard let fireDate = Calendar.current.date(byAdding: .minute, value: -getMinBeforeAlertValue(), to: showTime),
+                      fireDate.timeIntervalSinceNow > 0 else {
+                    continue
+                }
+
+                let identifier = localShowAlertIdentifier(
+                    bandName: bandName.0,
+                    date: dateValue,
+                    eventType: eventTypeValue,
+                    location: locationValue,
+                    startTime: startTimeValue
+                )
+                if seenIdentifiers.contains(identifier) { continue }
+                seenIdentifiers.insert(identifier)
+                desired.append(DesiredLocalShowAlert(identifier: identifier, message: alertTextMessage, fireDate: fireDate))
             }
         }
-        
+
+        desired.sort { lhs, rhs in
+            if lhs.fireDate != rhs.fireDate {
+                return lhs.fireDate < rhs.fireDate
+            }
+            return lhs.identifier < rhs.identifier
+        }
+        print("🔔 [LOCAL_ALERTS] desired map: bands=\(bandCount) scanned=\(eventsScanned) eligible=\(eventsEligible) scheduled=\(desired.count) skippedPast=\(skippedPast) outsideWindow=\(skippedOutsideWindow) parseFallback=\(parseFallbackUsed)")
+        return desired
+    }
+
+    private func pendingNotificationRequests() -> [UNNotificationRequest] {
+        let semaphore = DispatchSemaphore(value: 0)
+        var requests: [UNNotificationRequest] = []
+        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+            requests = pending
+            semaphore.signal()
+        }
+        semaphore.wait()
+        return requests
+    }
+
+    private func applyDesiredLocalShowAlerts(_ desired: [DesiredLocalShowAlert]) -> Bool {
+        var pending = pendingNotificationRequests()
+        let pendingShowIds = Set(pending.map { $0.identifier }.filter { $0.hasPrefix(Self.localShowAlertIdentifierPrefix) })
+        let otherPendingCount = pending.count - pendingShowIds.count
+        let availableSlots = max(Self.maxPendingLocalNotifications - otherPendingCount, 0)
+
+        // iOS keeps only 64 pending notifications. Schedule the soonest alerts first.
+        let scheduled = Array(desired.prefix(availableSlots))
+        if desired.count > scheduled.count {
+            print("🔔 [LOCAL_ALERTS] capping \(desired.count) desired alerts to soonest \(scheduled.count)")
+        }
+
+        let desiredIds = Set(scheduled.map { $0.identifier })
+        let staleIds = pendingShowIds.subtracting(desiredIds)
+        if !staleIds.isEmpty {
+            print("🔔 [LOCAL_ALERTS] freeing \(staleIds.count) stale pending alerts before scheduling soonest")
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: Array(staleIds))
+        }
+
+        let addGroup = DispatchGroup()
+        let addLock = NSLock()
+        var addFailed = false
+        for alert in scheduled {
+            let content = UNMutableNotificationContent()
+            content.body = alert.message
+            content.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: "OnMyWayToDeath.wav"))
+            let interval = max(alert.fireDate.timeIntervalSinceNow, 1)
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+            let request = UNNotificationRequest(identifier: alert.identifier, content: content, trigger: trigger)
+            addGroup.enter()
+            UNUserNotificationCenter.current().add(request) { error in
+                if let error = error {
+                    addLock.lock()
+                    addFailed = true
+                    addLock.unlock()
+                    print("❌ [LOCAL_ALERTS] failed to schedule \(alert.identifier): \(error.localizedDescription)")
+                }
+                addGroup.leave()
+            }
+        }
+
+        if addGroup.wait(timeout: .now() + 10) == .timedOut {
+            print("⚠️ [LOCAL_ALERTS] timed out waiting for notification adds — skipping prune so existing alerts remain")
+            return false
+        }
+        addLock.lock()
+        let failedAdds = addFailed
+        addLock.unlock()
+        if failedAdds {
+            print("⚠️ [LOCAL_ALERTS] one or more adds failed — skipping prune so existing alerts remain")
+            return false
+        }
+
+        pending = pendingNotificationRequests()
+        let remainingStale = pending.map { $0.identifier }.filter {
+            $0.hasPrefix(Self.localShowAlertIdentifierPrefix) && !desiredIds.contains($0)
+        }
+        if !remainingStale.isEmpty {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: remainingStale)
+            print("🔔 [LOCAL_ALERTS] pruned \(remainingStale.count) stale pending alerts")
+        }
+
+        alertTracker = scheduled.map { $0.message }
+        print("🔔 [LOCAL_ALERTS] sync complete desired=\(desired.count) scheduled=\(scheduled.count)")
+        return true
     }
     
     func clearNotifications(){
-        print ("sendLocalAlert! clearing all alerts")
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        print ("sendLocalAlert! pruning all local show alerts")
+        let pending = pendingNotificationRequests()
+        let ids = pending.map { $0.identifier }
+        if !ids.isEmpty {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+        }
         alertTracker = [String]()
     }
     

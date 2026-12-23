@@ -954,10 +954,6 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
                         reloadData();
                         refreshData(true);
 
-                        // Keep alerts consistent with refreshNewData()
-                        scheduleAlertHandler alerts = new scheduleAlertHandler();
-                        alerts.execute();
-
                         offerAutoSchedulePromptFromPointerThenMaybeWizard();
 
                         Log.d("PullToRefresh", "Core CSV refresh done — queueing bulk image/note downloads");
@@ -2658,21 +2654,8 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
     private String buildShareMessage() {
         Log.d("buildShareMessage", "🔍 [SHARE_REPORT] ========== STARTING MUST/MIGHT REPORT ==========");
         
-        // CRITICAL: Always use "Default" profile for sharing reports
-        // Save current active profile
-        SharedPreferencesManager profileManager = SharedPreferencesManager.getInstance();
-        String originalProfile = profileManager.getActivePreferenceSource();
-        Log.d("buildShareMessage", "🔍 [SHARE_REPORT] Original active profile: '" + originalProfile + "'");
-        
-        // Temporarily switch to "Default" profile
-        if (!"Default".equals(originalProfile)) {
-            Log.d("buildShareMessage", "🔍 [SHARE_REPORT] Temporarily switching to 'Default' profile for report generation");
-            profileManager.setActivePreferenceSource("Default");
-            // Force rankStore to reload for Default profile
-            rankStore.reloadForActiveProfile();
-        } else {
-            Log.d("buildShareMessage", "🔍 [SHARE_REPORT] Already on 'Default' profile, no switch needed");
-        }
+        // Sharing always uses Default, even while a shared profile is on screen.
+        rankStore.invalidateDefaultRankingsCache();
 
         String message = "🤘 " + staticVariables.context.getString(R.string.HereAreMy) + " " + FestivalConfig.getInstance().appName + " " + getString(R.string.Choices) + "\n\n";
         
@@ -2681,7 +2664,7 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
         java.util.List<String> mightSeeBands = new java.util.ArrayList<>();
 
         for (String band : bandNames) {
-            String bandRank = rankStore.getRankForBand(band);
+            String bandRank = rankStore.getDefaultRankForBand(band);
             Log.d("BandRank", bandRank);
             if (bandRank.equals(mustSeeIcon)) {
                 mustSeeBands.add(band);
@@ -2718,15 +2701,6 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
 
         message += "\n\n" + FestivalConfig.getInstance().shareUrl;
         
-        // CRITICAL: Restore original profile
-        if (!"Default".equals(originalProfile)) {
-            Log.d("buildShareMessage", "🔍 [SHARE_REPORT] Restoring original profile: '" + originalProfile + "'");
-            profileManager.setActivePreferenceSource(originalProfile);
-            // Force rankStore to reload for original profile
-            rankStore.reloadForActiveProfile();
-            Log.d("buildShareMessage", "🔍 [SHARE_REPORT] Profile restored and rankStore reloaded");
-        }
-        
         Log.d("buildShareMessage", "🔍 [SHARE_REPORT] ========== REPORT COMPLETE ==========");
         return message;
     }
@@ -2739,10 +2713,10 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
         try {
             Log.d(TAG, "🔍 [ATTENDANCE_CHECK] Checking for user attendance data...");
             
-            showsAttended attendedHandler = new showsAttended();
-            // CRITICAL: Use the return value from loadShowsAttended() directly
-            // Don't call getShowsAttended() afterwards as it can trigger async profile reload that clears data
-            Map<String, String> showsAttendedArray = attendedHandler.loadShowsAttended();
+            showsAttended attendedHandler = staticVariables.attendedHandler != null
+                    ? staticVariables.attendedHandler
+                    : new showsAttended();
+            Map<String, String> showsAttendedArray = attendedHandler.loadDefaultShowsAttended();
             
             if (showsAttendedArray == null) {
                 Log.w(TAG, "⚠️ [ATTENDANCE_CHECK] showsAttendedArray is NULL");
@@ -2837,6 +2811,7 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
 
         Log.d("MDF_DEBUG", "🚀 populateBandList() - Calling setupSwipeList()");
         setupSwipeList();
+        scheduleAlertHandler.rebuildLocalAlerts("launch");
         Log.d("MDF_DEBUG", "🚀 populateBandList() END");
     }
 
@@ -2864,8 +2839,6 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
         // Bulk note loading happens when app goes to background only
 
         Log.d("refreshNewData", "refreshNewData - 2");
-        scheduleAlertHandler alerts = new scheduleAlertHandler();
-        alerts.execute();
 
         // Combined image list regeneration is now handled automatically when band/schedule data changes
         // This prevents unnecessary regeneration when data hasn't actually changed
@@ -2974,13 +2947,7 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
 
             Log.d("MDF_DEBUG", "📥 reloadData() - Step 4: Executing schedule alert handler");
             Log.d("reloadData", "reloadData - 4");
-            try {
-                scheduleAlertHandler alerts = new scheduleAlertHandler();
-                alerts.execute();
-                Log.d("MDF_DEBUG", "📥 reloadData() - scheduleAlertHandler.execute() completed");
-            } catch (Exception e) {
-                Log.e("MDF_DEBUG", "📥 reloadData() - ERROR in scheduleAlertHandler: " + e.getMessage(), e);
-            }
+            Log.d("MDF_DEBUG", "📥 reloadData() - alert rebuild deferred to launch/sleep/wake");
 
             // UI UPDATE FIX: Ensure UI is updated after loading data, even if data is empty
             // This prevents the app from appearing hung when files exist but are empty
@@ -4663,9 +4630,7 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
         super.onPause();
 
         // Background loading will be started in onStop() when app truly goes to background
-
-        scheduleAlertHandler alerts = new scheduleAlertHandler();
-        alerts.execute();
+        // Local show alerts rebuild on true sleep/wake, not on every activity pause.
 
         staticVariables.preferences.saveData();
         if (isReceiverRegistered) {
@@ -5191,6 +5156,7 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
         }
 
         reloadData();
+        scheduleAlertHandler.rebuildLocalAlerts("year-change");
         Log.d("YearChange", "reloadUiFromCachedYearData END");
     }
 
@@ -5939,6 +5905,7 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
                 host.reloadData();
                 host.refreshData(true);
                 host.forceListViewDisplayRefresh("async-load-complete");
+                scheduleAlertHandler.rebuildLocalAlerts("schedule-ready");
 
                 if (staticVariables.savedScrollPosition < 0 && host.bandNamesList != null) {
                     host.bandNamesList.setVisibility(View.VISIBLE);
