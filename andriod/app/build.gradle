@@ -15,8 +15,8 @@ android {
         targetSdkVersion 36
         // versionCode must fit in a signed 32-bit int.
         //noinspection HighAppVersionCode
-        versionCode 2026122201
-        versionName "2026122201"
+        versionCode 2026122301
+        versionName "2026122301"
         android.compileOptions.incremental = false
         multiDexEnabled false
     }

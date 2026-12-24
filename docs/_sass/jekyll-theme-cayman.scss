@@ -307,8 +307,22 @@ a {
   border: 1px solid #3a3a3a;
 }
 
+.omf-shots.omf-guide-shot {
+  justify-content: center;
+  --guide-shot-max: 120.7;
+}
+
+.omf-shots.omf-guide-shot button.omf-zoom {
+  flex: 0 0 auto;
+  width: var(--shot-width, 100%);
+  max-width: none;
+}
+
+.main-content .omf-shots.omf-guide-shot img,
 .omf-shots.omf-guide-shot img {
-  max-height: 36rem;
+  width: 100%;
+  max-width: none;
+  max-height: none;
 }
 
 button.omf-zoom {
@@ -502,6 +516,22 @@ button.omf-zoom {
   .omf-shots img {
     max-height: 16rem;
   }
+
+  .omf-shots.omf-guide-shot img {
+    max-height: none;
+  }
+
+  .omf-shots.omf-guide-shot button.omf-zoom {
+    width: calc(var(--shot-width, 100%) * 100 / var(--guide-shot-max));
+    max-width: 100%;
+  }
+}
+
+@include medium {
+  .omf-shots.omf-guide-shot button.omf-zoom {
+    width: calc(var(--shot-width, 100%) * 100 / var(--guide-shot-max));
+    max-width: 100%;
+  }
 }
 
 .project-tagline {
@@ -572,7 +602,7 @@ button.omf-zoom {
   h6 {
     margin-top: 2rem;
     margin-bottom: 1rem;
-    font-weight: normal;
+    font-weight: 700;
     color: $section-headings-color;
   }
 
