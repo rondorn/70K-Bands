@@ -15,9 +15,9 @@ class ScheduleEvent {
     required this.startTime,
     required this.endTime,
     required this.type,
-    this.descriptionUrl = ' ',
-    this.notes = ' ',
-    this.imageUrl = ' ',
+    this.descriptionUrl = '',
+    this.notes = '',
+    this.imageUrl = '',
   });
 
   final String band;
@@ -39,9 +39,10 @@ class ScheduleEvent {
         'Start Time': startTime,
         'End Time': endTime,
         'Type': type,
-        'Description URL': descriptionUrl.trim().isEmpty ? ' ' : descriptionUrl,
-        'Notes': notes.trim().isEmpty ? ' ' : notes,
-        'ImageURL': imageUrl.trim().isEmpty ? ' ' : imageUrl,
+        'Description URL':
+            descriptionUrl.trim().isEmpty ? '' : descriptionUrl.trim(),
+        'Notes': notes.trim().isEmpty ? '' : notes.trim(),
+        'ImageURL': imageUrl.trim().isEmpty ? '' : imageUrl.trim(),
       };
 
   static ScheduleEvent fromRow(Map<String, String> row) {
@@ -53,15 +54,9 @@ class ScheduleEvent {
       startTime: (row['Start Time'] ?? '').trim(),
       endTime: (row['End Time'] ?? '').trim(),
       type: (row['Type'] ?? '').trim(),
-      descriptionUrl: (row['Description URL'] ?? ' ').trim().isEmpty
-          ? ' '
-          : (row['Description URL'] ?? ' ').trim(),
-      notes: (row['Notes'] ?? ' ').trim().isEmpty
-          ? ' '
-          : (row['Notes'] ?? ' ').trim(),
-      imageUrl: (row['ImageURL'] ?? ' ').trim().isEmpty
-          ? ' '
-          : (row['ImageURL'] ?? ' ').trim(),
+      descriptionUrl: (row['Description URL'] ?? '').trim(),
+      notes: (row['Notes'] ?? '').trim(),
+      imageUrl: (row['ImageURL'] ?? '').trim(),
     );
   }
 }

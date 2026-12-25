@@ -8,7 +8,7 @@ import 'package:promoter_admin/src/services/csv_util.dart';
 /// unchanged. Adding `?hl=en` makes the old append a real query parameter.
 String normalizeYoutubeUrlForInstalledIos(String raw) {
   final value = raw.trim();
-  if (value.isEmpty) return raw;
+  if (value.isEmpty) return '';
 
   final lower = value.toLowerCase();
   final isYoutube = lower.contains('youtube.com') || lower.contains('youtu.be');

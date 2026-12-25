@@ -1957,6 +1957,19 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
     
     
     private var currentFilterMenuHostingController: UIHostingController<PortraitFilterSheetView>?
+
+    /// Overlay host for the portrait filter menu. `UITableViewController.view` is the
+    /// table itself, so a menu added there moves when filter reloads change contentOffset.
+    /// Use the window so the menu stays put. Do not add the hosting controller as a child
+    /// of this list when the menu is on the window: UIKit requires a child controller's
+    /// view to live in that parent's view hierarchy.
+    private func filterMenuOverlayHost() -> UIView {
+        if let window = view.window {
+            return window
+        }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? view
+    }
     
     @IBAction func filterMenuButtonPress(_ sender: Any) {
         print("🔘 [FILTER_MENU] filterMenuButtonPress called")
@@ -2000,13 +2013,14 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
         let menuWidth: CGFloat = 300
         let screenWidth = UIScreen.main.bounds.width
         let screenHeight = UIScreen.main.bounds.height
+        let overlayHost = filterMenuOverlayHost()
         
-        // Get button frame in view coordinates
+        // Get button frame in the overlay host's coordinates (not the scrolling table)
         var menuX: CGFloat = 20
         var menuY: CGFloat = 100
         var menuHeight: CGFloat = min(screenHeight * 0.7, 600)
         
-        if let btn = effectiveFilterButton, let buttonFrame = btn.superview?.convert(btn.frame, to: view) {
+        if let btn = effectiveFilterButton, let buttonFrame = btn.superview?.convert(btn.frame, to: overlayHost) {
             // Position menu below the button, similar to old DropDown
             menuX = max(20, min(buttonFrame.origin.x - 20, screenWidth - menuWidth - 20))
             menuY = buttonFrame.maxY + 8
@@ -2031,10 +2045,10 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
                 
                 print("🔘 [FILTER_MENU] Height calculation - window.height: \(window.bounds.height), buttonBottom: \(buttonBottom), availableHeight: \(availableHeight), menuHeight: \(menuHeight)")
             } else {
-                // Fallback: use view bounds
-                let availableHeight = view.bounds.height - menuY - 20
+                // Fallback: use overlay host bounds
+                let availableHeight = overlayHost.bounds.height - menuY - 20
                 menuHeight = max(300, min(availableHeight, screenHeight * 0.8))
-                print("🔘 [FILTER_MENU] Height calculation (fallback) - view.height: \(view.bounds.height), menuY: \(menuY), availableHeight: \(availableHeight), menuHeight: \(menuHeight)")
+                print("🔘 [FILTER_MENU] Height calculation (fallback) - host.height: \(overlayHost.bounds.height), menuY: \(menuY), availableHeight: \(availableHeight), menuHeight: \(menuHeight)")
             }
         }
         
@@ -2052,12 +2066,19 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
         
         // Add as child view controller and subview
         print("🔘 [FILTER_MENU] Adding hosting controller as child")
-        print("🔘 [FILTER_MENU] view.frame: \(view.frame)")
+        print("🔘 [FILTER_MENU] overlayHost.frame: \(overlayHost.frame)")
         print("🔘 [FILTER_MENU] hostingController.view.frame: \(hostingController.view.frame)")
         
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
+        // Keep child containment only when the menu is hosted on this controller's view.
+        // Hosting on the window while remaining a child of the list throws a hierarchy exception.
+        if overlayHost === view {
+            addChild(hostingController)
+            overlayHost.addSubview(hostingController.view)
+            hostingController.didMove(toParent: self)
+        } else {
+            overlayHost.addSubview(hostingController.view)
+        }
+        overlayHost.bringSubviewToFront(hostingController.view)
         
         print("🔘 [FILTER_MENU] Hosting controller added, view hierarchy:")
         print("🔘 [FILTER_MENU] - view.subviews.count: \(view.subviews.count)")
@@ -2083,7 +2104,7 @@ class MasterViewController: UITableViewController, UISplitViewControllerDelegate
     @objc private func dismissFilterMenu(_ gesture: UITapGestureRecognizer) {
         guard let hostingController = currentFilterMenuHostingController else { return }
         
-        let location = gesture.location(in: view)
+        let location = gesture.location(in: hostingController.view.superview ?? view)
         if !hostingController.view.frame.contains(location) {
             // Tapped outside the menu, dismiss it
             dismissFilterMenuProgrammatically()

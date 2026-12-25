@@ -30,6 +30,8 @@ void main() {
       ]);
       expect(csv, contains('6/5/2026'));
       expect(csv, isNot(contains('06/05/2026')));
+      expect(csv, contains('Show,,,'));
+      expect(csv, isNot(contains(', ,')));
     });
 
     test('parseEvents normalizes loaded dates', () {

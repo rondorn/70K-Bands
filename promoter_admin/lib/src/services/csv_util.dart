@@ -30,6 +30,12 @@ String escapeCsv(String value) {
   return value;
 }
 
+/// Empty and whitespace-only cells are written as blank CSV fields (`,,`).
+String csvWriteValue(String? value) {
+  final raw = value ?? '';
+  return raw.trim().isEmpty ? '' : raw;
+}
+
 List<Map<String, String>> parseCsvMaps(String text) {
   final lines = text
       .split(RegExp(r'\r?\n'))
@@ -53,7 +59,9 @@ List<Map<String, String>> parseCsvMaps(String text) {
 String mapsToCsv(List<String> fields, List<Map<String, String>> rows) {
   final buffer = StringBuffer()..writeln(fields.join(','));
   for (final row in rows) {
-    buffer.writeln(fields.map((f) => escapeCsv(row[f] ?? '')).join(','));
+    buffer.writeln(
+      fields.map((f) => escapeCsv(csvWriteValue(row[f]))).join(','),
+    );
   }
   return buffer.toString();
 }

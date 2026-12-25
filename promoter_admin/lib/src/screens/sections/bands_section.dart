@@ -311,17 +311,17 @@ class _BandsSectionState extends State<BandsSection> {
   /// Official site is stored without `http://` or `https://`.
   String _officialSiteForSave(String raw) {
     final site = stripHttpScheme(raw);
-    return site.isEmpty ? ' ' : site;
+    return site;
   }
 
   /// Channel URLs need a query string so installed iOS apps do not 404.
   String _youtubeForSave(String raw) {
     final youtube = normalizeYoutubeUrlForInstalledIos(raw);
-    return youtube.isEmpty ? ' ' : youtube;
+    return youtube;
   }
 
   String _normalizeBandImageUrl(String raw) {
-    if (raw.isEmpty) return ' ';
+    if (raw.isEmpty) return '';
     final lower = raw.toLowerCase();
     if (lower.contains('dropbox.com')) {
       var value = raw;
@@ -518,14 +518,10 @@ class _BandsSectionState extends State<BandsSection> {
       'imageUrl': _normalizeBandImageUrl(_image.text.trim()),
       'youtube': _youtubeForSave(_youtube.text),
       'metalArchives': _metalArchivesLinkForSave(),
-      'wikipedia': _wikipedia.text.trim().isEmpty
-          ? ' '
-          : _wikipedia.text.trim(),
+      'wikipedia': _wikipedia.text.trim(),
       'country': _country.text.trim(),
       'genre': _genre.text.trim(),
-      'noteworthy': _noteworthy.text.trim().isEmpty
-          ? ' '
-          : _noteworthy.text.trim(),
+      'noteworthy': _noteworthy.text.trim(),
       'priorYears': _priorYears.text.trim(),
       'Day': _joinedDayField,
     };

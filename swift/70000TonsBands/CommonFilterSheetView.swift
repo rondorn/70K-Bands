@@ -150,7 +150,8 @@ struct CommonFilterSheetView: View {
         showScheduleView && scheduleCompositionIsUnofficialOnly(forYear: eventYear)
     }
     
-    /// Full schedule filter UI (sort, flagged, meet & greet, special, locations). Not used for unofficial-only composition.
+    /// Full schedule filter UI (sort, flagged / My Events Only, meet & greet, special, locations).
+    /// Not used for unofficial-only composition. List and calendar share this gate.
     private var showRichScheduleFilterSections: Bool {
         hasScheduledEvents && showScheduleView && !scheduleIsUnofficialOnlyComposition
     }
@@ -305,8 +306,10 @@ struct CommonFilterSheetView: View {
             sortBySection
         }
         
-        // 3. Show Flagged Events Only
-        if menuOrder == .portrait ? (showRichScheduleFilterSections && attendingCount > 0) : hasFlaggedEvents(forDay: dayLabel) {
+        // 3. Show Flagged Events Only / My Events Only
+        // Same rule as list view: only in rich schedule mode (not unofficial-only), and only when flagged events exist.
+        if showRichScheduleFilterSections,
+           menuOrder == .portrait ? attendingCount > 0 : hasFlaggedEvents(forDay: dayLabel) {
             flaggedEventsSection
         }
         

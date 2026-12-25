@@ -595,18 +595,18 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     late final String band;
     late final String notes;
     late final String imageUrl;
-    var descriptionUrl = ' ';
+    var descriptionUrl = '';
 
     if (nonBand) {
       // Event title is entered in the Notes/Event title field → Band column.
       band = _notes.text.trim();
-      notes = ' ';
+      notes = '';
       final rawImage = _imageUrl.text.trim();
-      imageUrl = rawImage.isEmpty ? ' ' : normalizeDropboxUrl(rawImage);
+      imageUrl = rawImage.isEmpty ? '' : normalizeDropboxUrl(rawImage);
     } else {
       band = (_band ?? '').trim();
-      notes = _notes.text.trim().isEmpty ? ' ' : _notes.text.trim();
-      imageUrl = ' ';
+      notes = _notes.text.trim();
+      imageUrl = '';
     }
 
     if (band.isEmpty) {
@@ -623,9 +623,9 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     }
     final start = '$_startHour:$_startMin';
     // End time is the real data point (length is only a convenience filler).
-    final endHour = _endHour.trim().isEmpty ? ' ' : _endHour;
-    final endMin = _endMin.trim().isEmpty ? ' ' : _endMin;
-    final end = '$endHour:$endMin';
+    final endHour = _endHour.trim();
+    final endMin = _endMin.trim();
+    final end = (endHour.isEmpty || endMin.isEmpty) ? '' : '$endHour:$endMin';
 
     final descriptionBody = _descriptionText.text;
     final descriptionChanged = !descriptionTextUnchanged(
@@ -680,15 +680,15 @@ class _ScheduleSectionState extends State<ScheduleSection> {
 
       final event = ScheduleEvent(
         band: band,
-        location: (_venue ?? ' ').trim().isEmpty ? ' ' : (_venue ?? ' ').trim(),
-        date: (_date ?? ' ').trim().isEmpty
-            ? ' '
-            : DayDateAlignment.normalizeDate((_date ?? ' ').trim()),
-        day: (_day ?? ' ').trim().isEmpty ? ' ' : (_day ?? ' ').trim(),
+        location: (_venue ?? '').trim(),
+        date: (_date ?? '').trim().isEmpty
+            ? ''
+            : DayDateAlignment.normalizeDate((_date ?? '').trim()),
+        day: (_day ?? '').trim(),
         startTime: start,
         endTime: end,
-        type: type.isEmpty ? ' ' : type,
-        descriptionUrl: descriptionUrl.trim().isEmpty ? ' ' : descriptionUrl,
+        type: type,
+        descriptionUrl: descriptionUrl.trim(),
         notes: notes,
         imageUrl: imageUrl,
       );
@@ -788,9 +788,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
           startTime: event.startTime,
           endTime: event.endTime,
           type: event.type,
-          descriptionUrl: savedDescriptionUrl.trim().isEmpty
-              ? ' '
-              : savedDescriptionUrl,
+          descriptionUrl: savedDescriptionUrl.trim(),
           notes: event.notes,
           imageUrl: event.imageUrl,
         );

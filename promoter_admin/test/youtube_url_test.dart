@@ -39,7 +39,7 @@ void main() {
         'https://www.youtube.com/user/SireniaOfficial?hl=en',
       );
       expect(normalizeYoutubeUrlForInstalledIos(''), '');
-      expect(normalizeYoutubeUrlForInstalledIos(' '), ' ');
+      expect(normalizeYoutubeUrlForInstalledIos(' '), '');
     });
   });
 
