@@ -28,7 +28,7 @@ permalink: /guide/
 - **[Sharing Data](#sharing-data)**
   - [Band and Event Reports](#share-band-and-event-reports) · [Export and Import Profiles](#export-and-import-profiles) · [Manage Imported Profiles](#view-and-manage-imported-profiles)
 - **[Backup and Synchronization](#backup-and-synchronization)**
-  - [Automatic Backup and iCloud Synchronization](#automatic-backup-and-icloud-synchronization)
+  - [Automatic Backup and iCloud Synchronization](#automatic-backup-and-icloud-synchronization) · [Manual Backup](#manual-backup)
 - **[Statistics](#statistics)**
 - **[Share Schedule via QR Code (70K Bands Only)](#share-schedule-via-qr-code-70k-bands-only)**
   - [Share a Schedule](#share-a-schedule) · [Receive a Schedule](#receive-a-schedule)
@@ -70,9 +70,9 @@ Use these rankings to decide what you want to see:
 
 | Ranking | Meaning |
 | --- | --- |
-| 🟢 **Must** | A band you definitely want to see. |
-| 🟠 **Might** | A band you would consider seeing. |
-| 🔴 **Won't** | A band you do not plan to see. |
+| <img class="omf-rank-icon" src="{{ '/assets/images/suite-guide/rank-must.png' | relative_url }}" alt=""> **Must** | A band you definitely want to see. |
+| <img class="omf-rank-icon" src="{{ '/assets/images/suite-guide/rank-might.png' | relative_url }}" alt=""> **Might** | A band you would consider seeing. |
+| <img class="omf-rank-icon" src="{{ '/assets/images/suite-guide/rank-wont.png' | relative_url }}" alt=""> **Won't** | A band you do not plan to see. |
 | **Unknown** | You have not decided yet. |
 
 #### Swipe Menu and Long Press Menu
@@ -137,7 +137,9 @@ Tap the description to edit it or add personal notes, then select **Save Note** 
 </figure>
 ### Lineup Updates and Band Notifications
 
-Pull down on the main list to check for updates. Enable app notifications to learn when new bands are added. Announced bands are added automatically in 70K Bands and manually in MDF Bands and MMF Bands.
+When new bands are announced, the app downloads the latest lineup automatically. Enable app notifications to receive a push notification when a band is added.
+
+If you think a band or other festival data is missing, pull down on the main list to force an update. Under most circumstances this is not needed.
 
 <figure class="omf-shots omf-guide-shot" style="--shot-width: 72.8%">
   <img src="{{ '/assets/images/suite-guide/02b-new-band-alert.jpg' | relative_url }}" alt="New band announcement notification">
@@ -295,7 +297,7 @@ The app follows your device's language settings. Supported languages are English
 
 ## Sharing Data
 
-Tap the **Share** icon on the main screen. Share a readable report or an importable personal profile. To share the festival schedule itself offline (70K Bands only), see [Share Schedule via QR Code](#share-schedule-via-qr-code-70k-bands-only).
+Tap the **Share** icon on the main screen. Share a readable report or an importable personal profile. To share scheduled event data by QR code (70K Bands only), see [Share Schedule via QR Code](#share-schedule-via-qr-code-70k-bands-only).
 
 <figure class="omf-shots omf-guide-shot" style="--shot-width: 69.9%">
   <img src="{{ '/assets/images/suite-guide/17-share-report-a.jpg' | relative_url }}" alt="Share menu with profile, report, and QR schedule options">
@@ -345,6 +347,14 @@ Your notifications always use your own choices, even when you are viewing a frie
 
 ## Backup and Synchronization
 
+### Automatic Backup and iCloud Synchronization
+
+Both Apple and Android support automatic app-data backups. Android backups may take time to update and may not transfer automatically between devices.
+
+On Apple devices using the same iCloud account, the app also synchronizes band rankings and attendance selections through iCloud. You can plan on your iPad at home and have the same selections available on your iPhone at the festival.
+
+### Manual Backup
+
 The same shareable profile files can be used to move your band rankings and event selections between your devices, or to keep a backup.
 
 1. Export your own preferences using the Share menu.
@@ -359,12 +369,6 @@ The same shareable profile files can be used to move your band rankings and even
   <img src="{{ '/assets/images/suite-guide/21-backup-restore-b.jpg' | relative_url }}" alt="Warning before making an imported profile your own settings">
 </figure>
 For a manual backup, export a fresh file whenever you want to save updated settings.
-
-### Automatic Backup and iCloud Synchronization
-
-Both Apple and Android support automatic app-data backups. Android backups may take time to update and may not transfer automatically between devices.
-
-On Apple devices using the same iCloud account, the app also synchronizes band rankings and attendance selections through iCloud. You can plan on your iPad at home and have the same selections available on your iPhone at the festival.
 
 [Back to Contents](#contents)
 
@@ -393,25 +397,25 @@ Select any available statistics tab. The user statistics reflect people who used
 
 ## Share Schedule via QR Code (70K Bands Only)
 
-Internet access on the cruise can be limited. If meet & greets, clinics or other schedule changes are announced at sea, one cruiser with the updated schedule can share it with another who is offline.
+If meet & greets, clinics, or other schedule changes are announced, a phone that already has the updated schedule can share it by QR code. The sending phone often has the newer data because it was able to download the update, and the receiving phone may have no internet. Once a phone has the newer schedule, it can share that data whether it is online or offline.
 
 ### Share a Schedule
 
-On the device with the updated schedule, tap the Share icon and choose **Share Schedule via QR Code**. The app generates a QR code another cruiser can scan. The code can also be printed and displayed for others.
+On the device with the updated schedule, tap the Share icon and choose **Share Schedule via QR Code**. The app shows a small **Camera app** code and a large **Schedule data** code. The small code can open the scanner on the receiving phone. The large code contains the schedule data. The codes can also be printed and displayed for others.
 
 <figure class="omf-shots omf-guide-shot" style="--shot-width: 120.7%">
-  <img src="{{ '/assets/images/suite-guide/24-qr-code.jpg' | relative_url }}" alt="The offline schedule sharing screen, with its large QR code">
+  <img src="{{ '/assets/images/suite-guide/24-qr-code.jpg' | relative_url }}" alt="The schedule sharing screen, with its large QR code">
 </figure>
 *Example from a past cruise. Do not scan this illustration to obtain the current schedule.*
 
 ### Receive a Schedule
 
-On the receiving device, open **Preferences → Scan QR Code Schedule** in 70K Bands and scan the large **Schedule data** QR code from the other device or a printed copy. The app loads the updated running order.
+On the receiving device, scan the small **Camera app** QR code to open the in-app scanner, or open **Preferences → Scan QR Code Schedule** in 70K Bands. Then scan the large **Schedule data** QR code from the other device or a printed copy. Scanning the large code is what loads the updated running order.
 
 <figure class="omf-shots omf-guide-shot" style="--shot-width: 86.1%">
   <img src="{{ '/assets/images/suite-guide/25-qr-scan.jpg' | relative_url }}" alt="The schedule scanner option in Preferences">
 </figure>
-The QR code contains actual schedule data, not a website link. Neither device needs internet access during the transfer. It shares festival schedule data, not your personal band rankings or attendance choices.
+The large QR code contains actual schedule data, not a website link. The small QR code only starts the scanner. The transfer itself does not need internet access on either device. It shares festival schedule data, not your personal band rankings or attendance choices.
 
 [Back to Contents](#contents)
 

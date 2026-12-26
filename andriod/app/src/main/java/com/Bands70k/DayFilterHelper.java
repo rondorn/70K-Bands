@@ -171,12 +171,7 @@ public final class DayFilterHelper {
         if (event == null || event.getEpochEnd() == null || event.getEpochStart() == null) {
             return false;
         }
-        long end = event.getEpochEnd();
-        long start = event.getEpochStart();
-        if (start > end) {
-            end += 86400000L; // midnight crossing
-        }
-        return end + 600000L <= System.currentTimeMillis();
+        return event.getEffectiveEpochEnd() + 600000L <= System.currentTimeMillis();
     }
 
     /**

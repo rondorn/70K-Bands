@@ -107,6 +107,30 @@ public class scheduleHandler {
     }
 
     /**
+     * End epoch rolled to the next calendar day when the CSV end clock is before start
+     * (for example 23:00–02:00). Used for expiration so overnight rows do not vanish
+     * before they start.
+     */
+    public long getEffectiveEpochEnd() {
+        long start = startTime != null ? startTime.getTime() : 0L;
+        long end = endTime != null ? endTime.getTime() : 0L;
+        if (start > 0L && end > 0L && start > end) {
+            end += 86400000L;
+        }
+        return end;
+    }
+
+    /** Duration in seconds after overnight roll. Falls back to 1 hour when times are missing. */
+    public long getEffectiveDurationSeconds() {
+        long start = startTime != null ? startTime.getTime() : 0L;
+        long end = getEffectiveEpochEnd();
+        if (start > 0L && end > start) {
+            return (end - start) / 1000L;
+        }
+        return 3600L;
+    }
+
+    /**
      * Sets the show location.
      * @param value The show location string.
      */

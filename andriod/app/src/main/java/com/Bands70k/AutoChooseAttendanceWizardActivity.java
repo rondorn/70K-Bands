@@ -676,7 +676,10 @@ public class AutoChooseAttendanceWizardActivity extends AppCompatActivity {
 
     private void treatUnknownAsWont() {
         for (String name : unknownBandNames) {
-            rankStore.saveBandRanking(name, staticVariables.wontSeeIcon);
+            rankStore.saveBandRanking(name, staticVariables.wontSeeIcon, false);
+        }
+        if (staticVariables.context != null) {
+            scheduleAlertHandler.rebuildLocalAlerts("rank-change");
         }
         unknownBandNames.clear();
         showStep(STEP_LATEST_SHOW);

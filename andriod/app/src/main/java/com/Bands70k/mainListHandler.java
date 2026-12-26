@@ -149,13 +149,9 @@ public class mainListHandler {
                 for (Long timeIndex : BandInfo.scheduleRecords.get(bandName).scheduleByTime.keySet()) {
                     if (staticVariables.preferences.getSortByTime() == true) {
 
-                        Long endTime = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(timeIndex).getEpochEnd();
+                        Long endTime = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(timeIndex).getEffectiveEpochEnd();
                         Log.d("scheduleInfo","Start time is " + String.valueOf(timeIndex) + " EndTime is " + String.valueOf(endTime));
                         Log.d("FILTER_DEBUG", "⏰ TIME CHECK for " + bandName + ": timeIndex=" + timeIndex + ", endTime=" + endTime + ", currentTime=" + System.currentTimeMillis());
-                        if (timeIndex > endTime){
-                            endTime = endTime + (3600000 * 24);
-                            Log.d("FILTER_DEBUG", "⏰ TIME ADJUSTED for " + bandName + ": new endTime=" + endTime);
-                        }
                         // Add 10-minute buffer (600000 milliseconds) before expiration
                         Long bufferEndTime = endTime + 600000;
                         Log.d("FILTER_DEBUG", "⏰ getHideExpiredEvents: " + staticVariables.preferences.getHideExpiredEvents());
@@ -178,12 +174,8 @@ public class mainListHandler {
                         }
                     } else {
                         Log.d("scheduleInfo", "Sort alphbetically, bandname is " + bandName);
-                        Long endTime = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(timeIndex).getEpochEnd();
+                        Long endTime = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(timeIndex).getEffectiveEpochEnd();
                         Log.d("FILTER_DEBUG", "⏰ ALPHA TIME CHECK for " + bandName + ": timeIndex=" + timeIndex + ", endTime=" + endTime + ", currentTime=" + System.currentTimeMillis());
-                        if (timeIndex > endTime){
-                            endTime = endTime + (3600000 * 24);
-                            Log.d("FILTER_DEBUG", "⏰ ALPHA TIME ADJUSTED for " + bandName + ": new endTime=" + endTime);
-                        }
                         // Add 10-minute buffer (600000 milliseconds) before expiration
                         Long bufferEndTime = endTime + 600000;
                         Log.d("FILTER_DEBUG", "⏰ ALPHA getHideExpiredEvents: " + staticVariables.preferences.getHideExpiredEvents());
@@ -889,10 +881,7 @@ public class mainListHandler {
         
         if (BandInfo.scheduleRecords.containsKey(bandName)) {
             for (Long timeIndex : BandInfo.scheduleRecords.get(bandName).scheduleByTime.keySet()) {
-                Long endTime = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(timeIndex).getEpochEnd();
-                if (timeIndex > endTime) {
-                    endTime = endTime + (3600000 * 24);
-                }
+                Long endTime = BandInfo.scheduleRecords.get(bandName).scheduleByTime.get(timeIndex).getEffectiveEpochEnd();
                 
                 // Add 10-minute buffer (600000 milliseconds) before considering expired
                 Long bufferEndTime = endTime + 600000;

@@ -821,9 +821,12 @@ public class LandscapeScheduleView extends LinearLayout {
                                         // Calculate endTimeIndex: timeIndex (start in seconds) + duration
                                         double endTimeIndex = event.timeIndex;
                                         if (event.startTime != null && event.endTime != null) {
-                                            // Calculate duration in seconds
-                                            long durationSeconds = (event.endTime.getTime() - event.startTime.getTime()) / 1000;
-                                            endTimeIndex = event.timeIndex + durationSeconds;
+                                            long startMs = event.startTime.getTime();
+                                            long endMs = event.endTime.getTime();
+                                            if (startMs > endMs) {
+                                                endMs += 86400000L;
+                                            }
+                                            endTimeIndex = event.timeIndex + ((endMs - startMs) / 1000.0);
                                         } else {
                                             // Default to 1 hour if we can't determine duration
                                             endTimeIndex = event.timeIndex + 3600;
@@ -1277,7 +1280,12 @@ public class LandscapeScheduleView extends LinearLayout {
             double eventStart = event.timeIndex;
             double durationSeconds = 3600.0;
             if (event.startTime != null && event.endTime != null) {
-                long diffMs = event.endTime.getTime() - event.startTime.getTime();
+                long startMs = event.startTime.getTime();
+                long endMs = event.endTime.getTime();
+                if (startMs > endMs) {
+                    endMs += 86400000L;
+                }
+                long diffMs = endMs - startMs;
                 if (diffMs > 0) {
                     durationSeconds = diffMs / 1000.0;
                 }
@@ -3382,8 +3390,12 @@ public class LandscapeScheduleView extends LinearLayout {
             // Calculate endTimeIndex for expiration checking (timeIndexDouble is now in seconds)
             double endTimeIndex = timeIndexDouble;
             if (startDate != null && endDate != null) {
-                long durationSeconds = (endDate.getTime() - startDate.getTime()) / 1000;
-                endTimeIndex = timeIndexDouble + durationSeconds;
+                long startMs = startDate.getTime();
+                long endMs = endDate.getTime();
+                if (startMs > endMs) {
+                    endMs += 86400000L;
+                }
+                endTimeIndex = timeIndexDouble + ((endMs - startMs) / 1000.0);
             }
             
             String rankIcon = rankStore.getRankForBand(bandName);

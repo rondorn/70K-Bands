@@ -714,12 +714,62 @@ private func readFiltersFileInternal(){
         print ("Loading mustSeeOn = \(getMustSeeOn())")
     }
     
-    if (tempCurrentTimeZone != localTimeZoneAbbreviation){
+    if applyTimeZoneChangeIfNeeded(reason: "filters-read") {
+        writeFiltersFile()
+    } else if tempCurrentTimeZone != localTimeZoneAbbreviation {
+        writeFiltersFile()
+    }
+}
+
+private let lastKnownTimeZoneIdentifierKey = "lastKnownTimeZoneIdentifier"
+private let lastKnownTimeZoneOffsetKey = "lastKnownTimeZoneSecondsFromGMT"
+
+/// Remember the timezone used for the current session so wake can detect travel or DST.
+func persistCurrentTimeZone() {
+    if let currentAbbreviation = TimeZone.current.abbreviation() {
+        localTimeZoneAbbreviation = currentAbbreviation
+    }
+    UserDefaults.standard.set(TimeZone.current.identifier, forKey: lastKnownTimeZoneIdentifierKey)
+    UserDefaults.standard.set(TimeZone.current.secondsFromGMT(), forKey: lastKnownTimeZoneOffsetKey)
+}
+
+/// Compare the stored timezone to the device timezone. On change, rewrite SQLite
+/// start/end indexes from the cached CSV and queue a local-alert rebuild.
+@discardableResult
+func applyTimeZoneChangeIfNeeded(reason: String) -> Bool {
+    if let currentAbbreviation = TimeZone.current.abbreviation() {
+        localTimeZoneAbbreviation = currentAbbreviation
+    }
+
+    let currentIdentifier = TimeZone.current.identifier
+    let currentOffset = TimeZone.current.secondsFromGMT()
+    let storedIdentifier = UserDefaults.standard.string(forKey: lastKnownTimeZoneIdentifierKey)
+    let storedOffsetObject = UserDefaults.standard.object(forKey: lastKnownTimeZoneOffsetKey) as? Int
+
+    let timeZoneChanged: Bool
+    if let storedIdentifier = storedIdentifier {
+        let identifierChanged = storedIdentifier != currentIdentifier
+        let offsetChanged = storedOffsetObject != nil && storedOffsetObject != currentOffset
+        timeZoneChanged = identifierChanged || offsetChanged
+    } else {
+        timeZoneChanged = false
+    }
+
+    if timeZoneChanged {
+        print("🕒 [TIMEZONE] Change detected reason=\(reason) stored=\(storedIdentifier ?? "nil") current=\(currentIdentifier) offset=\(currentOffset)")
         alertTracker = [String]()
-        // Use centralized coordinator to avoid overlapping clear+rebuild storms.
+        _ = scheduleHandler.shared.reimportCachedScheduleForCurrentTimeZone()
         print("🔔 [NOTIFICATION_DEFER] Queueing notification rebuild after timezone change")
         LocalNotificationRebuildCoordinator.shared.markLocalAlertsPending(reason: "timezone-change")
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Notification.Name(rawValue: "RefreshDisplay"), object: nil)
+        }
+    } else {
+        print("🕒 [TIMEZONE] Unchanged reason=\(reason) identifier=\(currentIdentifier)")
     }
+
+    persistCurrentTimeZone()
+    return timeZoneChanged
 }
 
 func establishDefaults(){

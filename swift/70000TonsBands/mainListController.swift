@@ -229,7 +229,14 @@ func getFilteredScheduleData(sortedBy: String, priorityManager: SQLitePriorityMa
                 let currentTime = Date().timeIntervalSinceReferenceDate
                 guard let dateString = event.date, let endTimeString = event.endTime else { return true }
                 var endTimeIndex = calculateTimeIndexForFiltering(date: dateString, time: endTimeString)
-                if event.timeIndex > endTimeIndex { endTimeIndex += 86400 }
+                var startTimeIndex = event.timeIndex
+                if let startTimeString = event.startTime {
+                    let recalculatedStart = calculateTimeIndexForFiltering(date: dateString, time: startTimeString)
+                    if recalculatedStart != Double.greatestFiniteMagnitude {
+                        startTimeIndex = recalculatedStart
+                    }
+                }
+                if startTimeIndex > endTimeIndex { endTimeIndex += 86400 }
                 let bufferEndTime = endTimeIndex + 600
                 return bufferEndTime > currentTime
             }
@@ -278,10 +285,17 @@ func getFilteredScheduleData(sortedBy: String, priorityManager: SQLitePriorityMa
         }
         
         var endTimeIndex = calculateTimeIndexForFiltering(date: dateString, time: endTimeString)
+        var startTimeIndex = event.timeIndex
+        if let startTimeString = event.startTime {
+            let recalculatedStart = calculateTimeIndexForFiltering(date: dateString, time: startTimeString)
+            if recalculatedStart != Double.greatestFiniteMagnitude {
+                startTimeIndex = recalculatedStart
+            }
+        }
         
         // FIX: Detect midnight crossing (matches Android logic in mainListHandler.java lines 121-123)
         // If start time > end time, event crosses midnight boundary - add 24 hours to end time
-        if event.timeIndex > endTimeIndex {
+        if startTimeIndex > endTimeIndex {
             endTimeIndex += 86400 // Add 24 hours (86400 seconds = 24 * 60 * 60)
         }
         

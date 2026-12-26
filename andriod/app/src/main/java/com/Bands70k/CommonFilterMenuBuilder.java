@@ -807,7 +807,7 @@ public class CommonFilterMenuBuilder {
                 for (Long timeIndex : tracker.scheduleByTime.keySet()) {
                     scheduleHandler event = tracker.scheduleByTime.get(timeIndex);
                     if (event != null && event.getEpochEnd() != null) {
-                        if (event.getEpochEnd() < currentTime) {
+                        if (event.getEffectiveEpochEnd() < currentTime) {
                             return true;
                         }
                     }
@@ -856,7 +856,7 @@ public class CommonFilterMenuBuilder {
             if (tracker != null && tracker.scheduleByTime != null) {
                 for (Long timeIndex : tracker.scheduleByTime.keySet()) {
                     scheduleHandler event = tracker.scheduleByTime.get(timeIndex);
-                    if (event != null && event.getEpochEnd() != null && event.getEpochEnd() >= currentTime) {
+                    if (event != null && event.getEpochEnd() != null && event.getEffectiveEpochEnd() >= currentTime) {
                         return true;
                     }
                 }

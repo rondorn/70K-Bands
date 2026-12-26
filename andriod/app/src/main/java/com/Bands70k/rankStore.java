@@ -174,6 +174,10 @@ public class rankStore {
     }
 
     public static void saveBandRanking (String bandName, String ranking){
+        saveBandRanking(bandName, ranking, true);
+    }
+
+    public static void saveBandRanking (String bandName, String ranking, boolean rebuildAlerts){
         Log.d("Adding a band ranking", bandName + "-" + ranking);
         bandRankings.put(bandName, ranking);
 
@@ -181,6 +185,9 @@ public class rankStore {
 
         if ("Default".equals(SharedPreferencesManager.getInstance().getActivePreferenceSource())) {
             FirebaseWriteMonitor.markLocalChangePendingSync("priority:" + bandName);
+        }
+        if (rebuildAlerts && staticVariables.context != null) {
+            scheduleAlertHandler.rebuildLocalAlerts("rank-change");
         }
     }
 

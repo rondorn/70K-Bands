@@ -926,6 +926,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UISplitViewControllerDele
 
     /// Shared background handler — called from AppDelegate and SceneDelegate.
     func handleAppEnteringBackground(application: UIApplication) {
+        persistCurrentTimeZone()
         coreRefreshLock.lock()
         hasEnteredBackgroundForCoreRefresh = true
         coreRefreshLock.unlock()
@@ -1409,6 +1410,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UISplitViewControllerDele
     /// True background → foreground (Home, app switcher, lock/unlock). Not details or preferences.
     /// Scene-based apps get this from SceneDelegate; AppDelegate is a deduped fallback.
     func handleAppReturningFromBackground() {
+        // Rewrite stored schedule indexes before alerts rebuild so wall-clock times
+        // stay local after travel or a DST shift while the app was asleep.
+        _ = applyTimeZoneChangeIfNeeded(reason: "wake")
         recoverDeferredBackgroundWorkOnForeground()
         scheduleUserAndPendingDataSync(reason: "scene-foreground")
 

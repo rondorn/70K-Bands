@@ -527,8 +527,7 @@ public final class ShowBandsLandscapeCoordinator {
                 java.util.Date endDate = scheduleHandle.getEndTime();
 
                 if (startDate != null && endDate != null) {
-                    long durationSeconds = (endDate.getTime() - startDate.getTime()) / 1000;
-                    endTimeIndex = timeIndexSeconds + durationSeconds;
+                    endTimeIndex = timeIndexSeconds + scheduleHandle.getEffectiveDurationSeconds();
                 } else {
                     endTimeIndex = timeIndexSeconds + 3600;
                 }

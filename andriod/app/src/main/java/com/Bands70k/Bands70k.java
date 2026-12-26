@@ -320,6 +320,7 @@ public class Bands70k extends Application implements Application.ActivityLifecyc
 
             // Core data refresh (pointer -> band -> schedule -> descriptionMap).
             // Runs ONLY on true background -> foreground transitions (not details/reports).
+            reparseScheduleForCurrentTimeZone("true-wake");
             CoreDataRefreshManager.startCoreRefreshFromBackground();
             scheduleAlertHandler.rebuildLocalAlerts("true-wake");
 
@@ -367,6 +368,22 @@ public class Bands70k extends Application implements Application.ActivityLifecyc
         if (pendingBackgroundMark != null) {
             lifecycleHandler.removeCallbacks(pendingBackgroundMark);
             pendingBackgroundMark = null;
+        }
+    }
+
+    /**
+     * CSV times are wall-clock local. Reparse on wake so a timezone change
+     * (for example Pacific parse, then Miami) is applied before alerts rebuild.
+     */
+    private void reparseScheduleForCurrentTimeZone(String reason) {
+        try {
+            if (FileHandler70k.schedule != null && FileHandler70k.schedule.exists()) {
+                BandInfo.scheduleRecords = new scheduleInfo().ParseScheduleCSV();
+                Log.i("AppLifecycle", "Reparsed schedule for current timezone reason=" + reason
+                        + " records=" + (BandInfo.scheduleRecords == null ? 0 : BandInfo.scheduleRecords.size()));
+            }
+        } catch (Exception e) {
+            Log.e("AppLifecycle", "Schedule reparse failed: " + e.getMessage(), e);
         }
     }
     

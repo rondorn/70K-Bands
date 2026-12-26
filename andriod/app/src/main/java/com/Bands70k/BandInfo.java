@@ -86,11 +86,7 @@ public class BandInfo {
                     continue;
                 }
                 if (hideExpired) {
-                    long endTime = sh.getEpochEnd();
-                    if (timeIndex > endTime) {
-                        endTime = endTime + (3600000L * 24);
-                    }
-                    long bufferEndTime = endTime + 600000L;
+                    long bufferEndTime = sh.getEffectiveEpochEnd() + 600000L;
                     if (bufferEndTime <= now) {
                         continue;
                     }

@@ -2105,12 +2105,15 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
                     while ((line = br.readLine()) != null) {
                         String[] parts = line.split(":");
                         if (parts.length == 2) {
-                            rankStore.saveBandRanking(parts[0], parts[1]);
+                            rankStore.saveBandRanking(parts[0], parts[1], false);
                             priorityCount++;
                         }
                     }
                     br.close();
                     Log.d("ProfileAction", "✅ [COPY] Copied " + priorityCount + " band priorities to Default");
+                    if (staticVariables.context != null) {
+                        scheduleAlertHandler.rebuildLocalAlerts("rank-change");
+                    }
                 }
                 
                 // Copy attendance

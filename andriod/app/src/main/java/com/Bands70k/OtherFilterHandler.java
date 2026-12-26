@@ -41,7 +41,7 @@ public class OtherFilterHandler {
                 for (Long timeIndex : tracker.scheduleByTime.keySet()) {
                     scheduleHandler event = tracker.scheduleByTime.get(timeIndex);
                     if (event != null && event.getEpochEnd() != null) {
-                        if (event.getEpochEnd() < currentTime) {
+                        if (event.getEffectiveEpochEnd() < currentTime) {
                             return true; // Found at least one expired event
                         }
                     }

@@ -628,6 +628,21 @@ open class scheduleHandler {
         try? FileManager.default.removeItem(atPath: checksumFile)
         print("✅ [SCHEDULE_CHECKSUM] Cleared stored checksum (schedule file removed or reset)")
     }
+
+    /// Reparse the cached CSV in the current timezone so stored start/end epochs
+    /// match wall-clock times after travel (for example Pacific import, Miami launch).
+    @discardableResult
+    func reimportCachedScheduleForCurrentTimeZone() -> Bool {
+        let path = FilePaths.scheduleFile
+        guard FileManager.default.fileExists(atPath: path),
+              let csv = try? String(contentsOfFile: path, encoding: .utf8),
+              !csv.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            print("⚠️ [TIMEZONE] No cached schedule CSV to reimport")
+            return false
+        }
+        print("🕒 [TIMEZONE] Reimporting cached schedule in \(TimeZone.current.identifier)")
+        return importScheduleFromCSVString(csv)
+    }
     
     func populateSchedule(forceDownload: Bool = false, isYearChangeOperation: Bool = false, prefetchedCSV: String? = nil) {
         let operationId = UUID()
