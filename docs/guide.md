@@ -148,7 +148,7 @@ If you think a band or other festival data is missing, pull down on the main lis
 
 ## After Schedule Release
 
-The event-focused interface appears when the full running order is published. You can view the schedule by time and venue, select which events to attend and build a personal schedule.
+The event-focused interface appears when the full running order is published. You can view the schedule by time or by alphabetical band name, select which events to attend and build a personal schedule.
 
 When a full schedule is available, the app uses its assigned festival days instead of preliminary artist-day data. A show after midnight can still be part of the previous festival day.
 
@@ -278,6 +278,11 @@ Tap the gear icon to open **Preferences**. Allow notifications when prompted so 
 ### Alerts
 
 By default, alerts arrive **10 minutes before performances by Must See or Might See bands**. Adjust the alert preferences as shown above. Alerts for different event types are available depending on the festival. New-band announcement notifications can also keep you up to date.
+
+<figure class="omf-shots omf-guide-shot" style="--shot-width: 72.8%">
+  <img src="{{ '/assets/images/suite-guide/16a-show-alert.jpg' | relative_url }}" alt="Example show alert notification before a performance">
+</figure>
+*A show alert names the band, venue and start time.*
 
 ### Festival Year
 
