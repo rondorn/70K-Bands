@@ -277,7 +277,7 @@ Tap the gear icon to open **Preferences**. Allow notifications when prompted so 
 </figure>
 ### Alerts
 
-By default, alerts arrive **10 minutes before performances by Must See or Might See bands**. Adjust the alert preferences as shown above. Alerts for different event types are available depending on the festival. New-band announcement notifications can also keep you up to date.
+By default, alerts arrive **10 minutes before performances**, and only for bands marked **Must See** or **Might See**. If no bands are ranked, you will receive no notifications about upcoming shows. Adjust the alert preferences as shown above. Alerts for different event types are available depending on the festival. New-band announcement notifications can also keep you up to date.
 
 <figure class="omf-shots omf-guide-shot" style="--shot-width: 72.8%">
   <img src="{{ '/assets/images/suite-guide/16a-show-alert.jpg' | relative_url }}" alt="Example show alert notification before a performance">
