@@ -202,13 +202,19 @@ Saves are applied locally right away, then uploaded to Dropbox in the background
 
 Discover will not guess when several bands share a name. Pick one in that window, or choose none of them.
 
-### What Bandcamp fills in
+### How Discover uses the three sources
 
-Bandcamp helps Discover find newer and underground bands that may not yet be listed in Metal Archives.
+Discover searches three sites for the band name. **Metal Archives** is the primary source, **Bandcamp** is second, and **MusicBrainz** is third.
 
-When available, Discover retrieves the band’s name, website, location, genre, and image. It will attempt to find a band logo rather than use album artwork.
+The three sites are searched to find the band. After one match is used, that one source writes the artist details. Discover does not take some fields from one site and other fields from another. If the chosen listing is missing a detail, that field stays blank for you to fill in.
 
-Always review the information before saving, particularly when multiple bands share the same name. You can manually correct or replace any information Discover provides.
+Metal Archives is usually the most complete listing for a metal band. A Metal Archives match can fill in the name, logo, country, city, genre, latest album, official site, and the Metal Archives page. Bandcamp helps find newer and underground bands that may not yet be listed on Metal Archives. MusicBrainz can still identify a band when the other two sites have no match. Discover tries to use a band logo rather than album artwork.
+
+If only one band matches, Discover fills in the form from that source. If several bands share the name, a window lists the matches. Each row shows the source, logo, city, country, and genre so you can choose the booked band. Metal Archives matches appear first, then Bandcamp, then MusicBrainz. If the same band is listed on more than one site, Discover keeps the higher-priority listing.
+
+Discover also fills YouTube and Wikipedia with search links for the band name. Treat those links as a starting point and confirm they point at the right band.
+
+Always review the information before saving, particularly when multiple bands share the same name. You can correct or replace any information Discover provides. Discover does not write the band description or choose the festival day.
 
 ### Edit or remove a band
 
