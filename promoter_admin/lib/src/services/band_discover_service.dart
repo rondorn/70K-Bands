@@ -18,7 +18,8 @@ import 'package:promoter_admin/src/services/windows_system_http.dart';
 /// Metal Archives page loads use 2 on Mac and 1 on iOS/Windows. MusicBrainz
 /// and Bandcamp each keep their own pace via [RequestPacer]. The three
 /// searches start together; one service's wait does not hold the others.
-/// After the chooser opens, each row tries a logo first and then an album cover.
+/// After the chooser opens, each row waits for a logo and looks up album art
+/// only when that logo is missing.
 const int kDiscoverLookupConcurrency = 3;
 
 /// Band discovery from Metal Archives, Bandcamp, and MusicBrainz.
@@ -42,8 +43,8 @@ class BandDiscoverService {
 
   /// MusicBrainz allows an average of one request per second from an IP.
   /// Crossing that, or a busy server, rejects the call with HTTP 503 until
-  /// the average falls. 1.5 seconds stays under the limit on a normal run.
-  static const kMusicBrainzMinGap = Duration(milliseconds: 1500);
+  /// the average falls. 3 seconds leaves room for a retry after a 503.
+  static const kMusicBrainzMinGap = Duration(milliseconds: 3000);
 
   /// Bandcamp publishes no per-IP quota. This gap only spaces Bandcamp
   /// calls (search, artist page, music page) so they do not burst.
@@ -418,19 +419,25 @@ class BandDiscoverService {
         warnings,
       );
     }
-    final previewChoices = [
+    final pendingChoices = [
       for (final choice in choices)
         if (choice.logoUrl.trim().isEmpty &&
             musicBrainzArtistId(choice.musicBrainzUrl) != null)
+          choice.copyWith(artworkPending: true)
+        else
           choice,
     ];
+    final previewChoices = [
+      for (final choice in pendingChoices)
+        if (choice.artworkPending) choice,
+    ];
     if (previewChoices.isEmpty) {
-      return DiscoverResult.choose(choices, warnings);
+      return DiscoverResult.choose(pendingChoices, warnings);
     }
     final preview = _startMusicBrainzCoverPreview(previewChoices);
     _cancelPreview = preview.cancel;
     return DiscoverResult.choose(
-      choices,
+      pendingChoices,
       warnings,
       coverUpdates: preview.updates,
       cancelCoverPreview: preview.cancel,
@@ -476,6 +483,13 @@ class BandDiscoverService {
     required Future<List<Map<String, dynamic>>> musicBrainz,
     required int epoch,
   }) {
+    final pendingChoices = [
+      for (final choice in choices)
+        if (choice.logoUrl.trim().isEmpty)
+          choice.copyWith(artworkPending: true)
+        else
+          choice,
+    ];
     final choiceController = StreamController<BandDiscoverChoice>();
     final warningController = StreamController<String>();
     var cancelled = false;
@@ -504,24 +518,45 @@ class BandDiscoverService {
           return;
         }
         if (stop()) return;
-        var shown = [...choices];
-        final freshMb = <BandDiscoverChoice>[];
+        var shown = [...pendingChoices];
         for (final artist in artists) {
           if (stop()) return;
-          final incoming = bandDiscoverChoiceFromMusicBrainz(artist);
+          final incoming = bandDiscoverChoiceFromMusicBrainz(
+            artist,
+          ).copyWith(artworkPending: true);
           final next = applyDiscoverCoverUpdate(shown, incoming);
           if (identical(next, shown)) continue;
           final changed = _changedDiscoverChoice(shown, next);
           shown = next;
           if (changed == null || choiceController.isClosed) continue;
-          choiceController.add(changed);
-          if (changed.source == 'musicbrainz' &&
-              changed.logoUrl.trim().isEmpty) {
-            freshMb.add(changed);
+          final pictured = changed.logoUrl.trim().isEmpty &&
+                  !changed.artworkPending
+              ? changed.copyWith(artworkPending: true)
+              : changed;
+          shown = applyDiscoverCoverUpdate(shown, pictured);
+          choiceController.add(pictured);
+        }
+        if (stop()) return;
+        shown = [
+          for (final choice in shown)
+            if (choice.logoUrl.trim().isEmpty &&
+                musicBrainzArtistId(choice.musicBrainzUrl) == null &&
+                choice.artworkPending)
+              choice.copyWith(artworkPending: false)
+            else
+              choice,
+        ];
+        for (final choice in shown) {
+          if (choice.logoUrl.trim().isEmpty &&
+              musicBrainzArtistId(choice.musicBrainzUrl) == null &&
+              !choice.artworkPending) {
+            if (choiceController.isClosed) return;
+            choiceController.add(choice);
           }
         }
         if (stop()) return;
-        for (final choice in shown) {
+        for (var i = 0; i < shown.length; i++) {
+          final choice = shown[i];
           if (stop()) return;
           if (choice.source != 'bandcamp') continue;
           final mbid = musicBrainzArtistId(choice.musicBrainzUrl);
@@ -530,16 +565,28 @@ class BandDiscoverService {
             await TheAudioDb.logoUrl(mbid),
             choice.logoUrl,
           );
-          if (stop() || logo.isEmpty || logo == choice.logoUrl.trim()) {
-            continue;
-          }
-          final pictured = choice.copyWith(logoUrl: _absoluteDiscoverUrl(logo));
+          if (stop()) return;
+          if (logo.isEmpty || logo == choice.logoUrl.trim()) continue;
+          final pictured = choice.copyWith(
+            logoUrl: _absoluteDiscoverUrl(logo),
+            artworkPending: false,
+          );
+          shown = [
+            for (var j = 0; j < shown.length; j++)
+              if (j == i) pictured else shown[j],
+          ];
           if (choiceController.isClosed) return;
           choiceController.add(pictured);
         }
         if (stop()) return;
+        final pendingArt = [
+          for (final choice in shown)
+            if (choice.logoUrl.trim().isEmpty &&
+                musicBrainzArtistId(choice.musicBrainzUrl) != null)
+              choice.copyWith(artworkPending: true),
+        ];
         await _previewMusicBrainzCovers(
-          freshMb,
+          pendingArt,
           emit: (choice) {
             if (!choiceController.isClosed) choiceController.add(choice);
           },
@@ -566,7 +613,7 @@ class BandDiscoverService {
       'Bandcamp=$bcShown MusicBrainz=$mbShown',
     );
     return DiscoverResult.choose(
-      choices,
+      pendingChoices,
       warnings,
       coverUpdates: choiceController.stream,
       warningUpdates: warningController.stream,
@@ -577,8 +624,9 @@ class BandDiscoverService {
 
   /// Logo first, then an album cover, for each row that has no picture yet.
   ///
-  /// Callers cancel this when the dialog closes so the next Discover is not
-  /// stuck behind a queued MusicBrainz call.
+  /// MusicBrainz is not browsed until TheAudioDB has missed. Callers cancel
+  /// this when the dialog closes so the next Discover is not stuck behind a
+  /// queued MusicBrainz call.
   ({Stream<BandDiscoverChoice> updates, void Function() cancel})
   _startMusicBrainzCoverPreview(List<BandDiscoverChoice> choices) {
     final timing = _timing;
@@ -637,36 +685,58 @@ class BandDiscoverService {
       final mbid = musicBrainzArtistId(choice.musicBrainzUrl);
       if (mbid == null || choice.logoUrl.trim().isNotEmpty) continue;
       // TheAudioDB has its own pace, so every row starts now. MusicBrainz
-      // browses stay one at a time. Cover downloads do not wait for the
-      // next browse, and they do not wait for the row to be on screen.
+      // browses wait until that row's logo has missed, and they stay one
+      // at a time.
       pending.add((choice: choice, logo: TheAudioDb.logoUrl(mbid)));
     }
-    final pictures = <Future<void>>[];
-    for (final item in pending) {
-      if (isCancelled()) break;
-      final mbid = musicBrainzArtistId(item.choice.musicBrainzUrl);
-      if (mbid == null) continue;
+    final misses = <BandDiscoverChoice>[];
+    for (var i = 0; i < pending.length; i++) {
+      final item = pending[i];
+      if (isCancelled()) {
+        for (final rest in pending.skip(i)) {
+          unawaited(rest.logo);
+        }
+        return;
+      }
+      final started = DateTime.now();
+      final logoUrl = await item.logo;
+      if (isCancelled()) {
+        for (final rest in pending.skip(i + 1)) {
+          unawaited(rest.logo);
+        }
+        return;
+      }
+      if (logoUrl.isNotEmpty) {
+        _time(
+          'TheAudioDB logo "${item.choice.name}" found',
+          took: DateTime.now().difference(started),
+        );
+        emit(item.choice.copyWith(logoUrl: logoUrl, artworkPending: false));
+        continue;
+      }
+      _time('TheAudioDB logo "${item.choice.name}" none');
+      misses.add(item.choice);
+    }
+    for (final choice in misses) {
+      if (isCancelled()) return;
+      final mbid = musicBrainzArtistId(choice.musicBrainzUrl);
+      if (mbid == null) {
+        emit(choice.copyWith(artworkPending: false));
+        continue;
+      }
       final releaseGroupIds = await _browsePreviewReleaseGroups(
-        item.choice.name,
+        choice.name,
         mbid,
         isCancelled,
       );
-      if (isCancelled()) {
-        unawaited(item.logo);
-        break;
-      }
-      pictures.add(
-        _emitPreviewPicture(
-          item.choice,
-          logo: item.logo,
-          releaseGroupIds: releaseGroupIds,
-          emit: emit,
-          isCancelled: isCancelled,
-        ),
+      if (isCancelled()) return;
+      await _emitPreviewCover(
+        choice,
+        releaseGroupIds: releaseGroupIds,
+        emit: emit,
+        isCancelled: isCancelled,
       );
     }
-    if (isCancelled()) return;
-    await Future.wait(pictures);
   }
 
   /// Album browse first. A second browse runs only when that list is empty,
@@ -724,25 +794,13 @@ class BandDiscoverService {
     }
   }
 
-  Future<void> _emitPreviewPicture(
+  Future<void> _emitPreviewCover(
     BandDiscoverChoice choice, {
-    required Future<String> logo,
     required List<String> releaseGroupIds,
     required void Function(BandDiscoverChoice choice) emit,
     required bool Function() isCancelled,
   }) async {
     final started = DateTime.now();
-    final logoUrl = await logo;
-    if (isCancelled()) return;
-    if (logoUrl.isNotEmpty) {
-      _time(
-        'TheAudioDB logo "${choice.name}" found',
-        took: DateTime.now().difference(started),
-      );
-      emit(choice.copyWith(logoUrl: logoUrl));
-      return;
-    }
-    _time('TheAudioDB logo "${choice.name}" none');
     for (final releaseGroupId in releaseGroupIds) {
       if (isCancelled()) return;
       try {
@@ -759,7 +817,7 @@ class BandDiscoverService {
           'MusicBrainz cover "${choice.name}" found',
           took: DateTime.now().difference(started),
         );
-        emit(choice.copyWith(logoUrl: coverUrl));
+        emit(choice.copyWith(logoUrl: coverUrl, artworkPending: false));
         return;
       } catch (e) {
         if (isCancelled()) return;
@@ -773,6 +831,7 @@ class BandDiscoverService {
       'MusicBrainz cover "${choice.name}" none',
       took: DateTime.now().difference(started),
     );
+    emit(choice.copyWith(artworkPending: false));
   }
 
   Future<DiscoverResult> _discoverFromChoice(
@@ -950,7 +1009,8 @@ class BandDiscoverService {
     List<String> warnings,
     List<String> sources,
   ) {
-    final name = (data['bandName'] ?? '').trim();
+    final name = discoverBandNameCase(data['bandName'] ?? '');
+    if (name.isNotEmpty) data['bandName'] = name;
     final latestAlbum = (data['latestAlbum'] ?? '').trim();
     if (name.isNotEmpty) {
       if ((data['wikipedia'] ?? '').isEmpty) {
@@ -2155,6 +2215,7 @@ class BandDiscoverChoice {
     this.metalArchivesUrl = '',
     this.bandcampUrl = '',
     this.musicBrainzUrl = '',
+    this.artworkPending = false,
   });
 
   final String name;
@@ -2169,6 +2230,9 @@ class BandDiscoverChoice {
   final String bandcampUrl;
   final String musicBrainzUrl;
 
+  /// True while this row is still looking up a logo or album cover.
+  final bool artworkPending;
+
   String get sourceLabel => switch (source) {
     'musicbrainz' => 'MusicBrainz',
     'bandcamp' => 'Bandcamp',
@@ -2179,6 +2243,7 @@ class BandDiscoverChoice {
     String? logoUrl,
     String? bandcampUrl,
     String? musicBrainzUrl,
+    bool? artworkPending,
   }) {
     return BandDiscoverChoice(
       name: name,
@@ -2190,6 +2255,7 @@ class BandDiscoverChoice {
       metalArchivesUrl: metalArchivesUrl,
       bandcampUrl: bandcampUrl ?? this.bandcampUrl,
       musicBrainzUrl: musicBrainzUrl ?? this.musicBrainzUrl,
+      artworkPending: artworkPending ?? this.artworkPending,
     );
   }
 }
@@ -2409,7 +2475,8 @@ bool _sameDiscoverChoice(BandDiscoverChoice a, BandDiscoverChoice b) {
       a.genre == b.genre &&
       a.metalArchivesUrl == b.metalArchivesUrl &&
       a.bandcampUrl == b.bandcampUrl &&
-      a.musicBrainzUrl == b.musicBrainzUrl;
+      a.musicBrainzUrl == b.musicBrainzUrl &&
+      a.artworkPending == b.artworkPending;
 }
 
 BandDiscoverChoice? _changedDiscoverChoice(
@@ -2739,6 +2806,34 @@ String bandDiscoverChoiceSummary(List<BandDiscoverChoice> choices) {
       'MusicBrainz ${count('musicbrainz')}. '
       'Pick the booked band.';
 }
+
+/// After Discover, each word starts with a capital letter and the rest of
+/// the word is lowercase. `ABSOLUTE DARKNESS` becomes `Absolute Darkness`.
+String discoverBandNameCase(String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return trimmed;
+  return trimmed.replaceAllMapped(RegExp(r'\S+'), (match) {
+    return _discoverTitleCaseWord(match.group(0)!);
+  });
+}
+
+String _discoverTitleCaseWord(String word) {
+  final lower = word.toLowerCase();
+  final buffer = StringBuffer();
+  var capitalized = false;
+  for (final rune in lower.runes) {
+    final ch = String.fromCharCode(rune);
+    if (!capitalized && _discoverNameLetter.hasMatch(ch)) {
+      buffer.write(ch.toUpperCase());
+      capitalized = true;
+    } else {
+      buffer.write(ch);
+    }
+  }
+  return buffer.toString();
+}
+
+final _discoverNameLetter = RegExp(r'\p{L}', unicode: true);
 
 /// Fold band names for Discover matching: trim, lowercase, strip diacritics
 /// (ü→u, ñ→n / Spanish tilde, ÿ→y, …), drop punctuation, and expand a few

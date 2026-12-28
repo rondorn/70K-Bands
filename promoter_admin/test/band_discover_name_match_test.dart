@@ -5,6 +5,17 @@ import 'package:promoter_admin/src/services/windows_ma_http.dart';
 import 'package:promoter_admin/src/services/windows_system_http.dart';
 
 void main() {
+  group('discoverBandNameCase', () {
+    test('capitalizes the first letter of each word and lowercases the rest', () {
+      expect(discoverBandNameCase('ABSOLUTE DARKNESS'), 'Absolute Darkness');
+      expect(discoverBandNameCase('absolute darkness'), 'Absolute Darkness');
+      expect(discoverBandNameCase('Absolute Darkness'), 'Absolute Darkness');
+      expect(discoverBandNameCase('  CANNIBAL   CORPSE '), 'Cannibal   Corpse');
+      expect(discoverBandNameCase('MOTÖRHEAD'), 'Motörhead');
+      expect(discoverBandNameCase('(HED) PE'), '(Hed) Pe');
+    });
+  });
+
   group('foldBandNameForMatch', () {
     test('folds case and common diacritics including Spanish ñ', () {
       expect(foldBandNameForMatch('  Gürschach '), 'gurschach');

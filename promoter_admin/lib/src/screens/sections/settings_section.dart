@@ -34,6 +34,7 @@ import 'package:promoter_admin/src/widgets/folder_access_dialog.dart';
 import 'package:promoter_admin/src/widgets/layout_breakpoints.dart';
 import 'package:promoter_admin/src/widgets/portal_dropdown.dart';
 import 'package:promoter_admin/src/widgets/recent_alerts_list.dart';
+import 'package:promoter_admin/src/widgets/schedule_vocabulary_dialog.dart';
 import 'package:promoter_admin/src/widgets/url_image_preview.dart';
 
 class SettingsSection extends StatefulWidget {
@@ -98,9 +99,8 @@ class _SettingsSectionState extends State<SettingsSection> {
   late final TextEditingController _alertFolder;
   late final TextEditingController _reportsFolder;
   late final TextEditingController _venues;
-  late final TextEditingController _dates;
-  late final TextEditingController _days;
-  late final TextEditingController _dateRollover;
+  final _daysEditorKey = GlobalKey<ScheduleDaysEditorState>();
+  late String _dateRollover;
   late final TextEditingController _eventTypes;
   late final TextEditingController _festivalLogo;
   late bool _canEditBands;
@@ -147,12 +147,8 @@ class _SettingsSectionState extends State<SettingsSection> {
       text: displayShareUrl(widget.workspace.reportsFolderUrl),
     );
     _venues = TextEditingController(text: widget.workspace.venues.join('\n'));
-    _dates = TextEditingController(text: widget.workspace.dates.join('\n'));
-    _days = TextEditingController(text: widget.workspace.days.join('\n'));
-    _dateRollover = TextEditingController(
-      text: widget.workspace.dateRolloverTime.trim().isEmpty
-          ? DayDateAlignment.defaultRolloverTime
-          : widget.workspace.dateRolloverTime.trim(),
+    _dateRollover = DayDateAlignment.normalizeRolloverChoice(
+      widget.workspace.dateRolloverTime,
     );
     _eventTypes = TextEditingController(
       text: ScheduleValidation.withDefaultEventTypes(
@@ -181,9 +177,6 @@ class _SettingsSectionState extends State<SettingsSection> {
       _alertFolder,
       _reportsFolder,
       _venues,
-      _dates,
-      _days,
-      _dateRollover,
       _eventTypes,
       _festivalLogo,
       _umcScheduleApiUrl,
@@ -207,6 +200,13 @@ class _SettingsSectionState extends State<SettingsSection> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.workspace != widget.workspace) {
       _syncControllersFromWorkspace();
+      if (!_sameStringList(oldWidget.workspace.days, widget.workspace.days) ||
+          !_sameStringList(oldWidget.workspace.dates, widget.workspace.dates)) {
+        _daysEditorKey.currentState?.replace(
+          widget.workspace.days,
+          widget.workspace.dates,
+        );
+      }
     }
   }
 
@@ -227,14 +227,8 @@ class _SettingsSectionState extends State<SettingsSection> {
     }
     final v = w.venues.join('\n');
     if (_venues.text != v) _venues.text = v;
-    final d = w.dates.join('\n');
-    if (_dates.text != d) _dates.text = d;
-    final days = w.days.join('\n');
-    if (_days.text != days) _days.text = days;
-    final roll = w.dateRolloverTime.trim().isEmpty
-        ? DayDateAlignment.defaultRolloverTime
-        : w.dateRolloverTime.trim();
-    if (_dateRollover.text != roll) _dateRollover.text = roll;
+    final roll = DayDateAlignment.normalizeRolloverChoice(w.dateRolloverTime);
+    if (_dateRollover != roll) _dateRollover = roll;
     final t = ScheduleValidation.withDefaultEventTypes(w.eventTypes).join('\n');
     if (_eventTypes.text != t) _eventTypes.text = t;
     if (_festivalLogo.text != displayShareUrl(w.festivalLogoUrl)) {
@@ -268,9 +262,6 @@ class _SettingsSectionState extends State<SettingsSection> {
       _alertFolder,
       _reportsFolder,
       _venues,
-      _dates,
-      _days,
-      _dateRollover,
       _eventTypes,
       _festivalLogo,
       _umcScheduleApiUrl,
@@ -299,12 +290,9 @@ class _SettingsSectionState extends State<SettingsSection> {
   bool get _hasUnsavedChanges {
     final d = _draft();
     final w = widget.workspace;
-    final (rollH, rollM) = DayDateAlignment.parseRolloverTime(
-      w.dateRolloverTime.trim().isEmpty
-          ? DayDateAlignment.defaultRolloverTime
-          : w.dateRolloverTime,
+    final baselineRollover = DayDateAlignment.normalizeRolloverChoice(
+      w.dateRolloverTime,
     );
-    final baselineRollover = DayDateAlignment.formatRolloverTime(rollH, rollM);
     final baselineTypes = ScheduleValidation.withDefaultEventTypes(
       w.eventTypes,
     );
@@ -321,6 +309,7 @@ class _SettingsSectionState extends State<SettingsSection> {
         !_sameStringList(d.venues, w.venues) ||
         !_sameStringList(d.dates, baselineDates) ||
         !_sameStringList(d.days, baselineDays) ||
+        (_daysEditorKey.currentState?.hasPendingFirstDay ?? false) ||
         d.dateRolloverTime != baselineRollover ||
         !_sameStringList(d.eventTypes, baselineTypes) ||
         d.canEditBands != w.canEditBands ||
@@ -340,11 +329,14 @@ class _SettingsSectionState extends State<SettingsSection> {
   bool get _canSaveConfiguration => !_busy && _hasUnsavedChanges;
 
   FestivalWorkspace _draft() {
-    final days = DayDateAlignment.normalizeDays(_lines(_days.text));
-    final dates = DayDateAlignment.normalizeDates(_lines(_dates.text));
-    final (rollH, rollM) = DayDateAlignment.parseRolloverTime(
-      _dateRollover.text,
-    );
+    final editor = _daysEditorKey.currentState;
+    final days =
+        editor?.draftDays ??
+        DayDateAlignment.normalizeDays(widget.workspace.days);
+    final dates =
+        editor?.draftDates ??
+        DayDateAlignment.normalizeDates(widget.workspace.dates);
+    final roll = DayDateAlignment.normalizeRolloverChoice(_dateRollover);
     return widget.workspace.copyWith(
       id: widget.workspace.id.isEmpty
           ? widget.activeFestivalId
@@ -358,7 +350,7 @@ class _SettingsSectionState extends State<SettingsSection> {
       venues: _lines(_venues.text),
       dates: dates,
       days: days,
-      dateRolloverTime: DayDateAlignment.formatRolloverTime(rollH, rollM),
+      dateRolloverTime: roll,
       eventTypes: ScheduleValidation.withDefaultEventTypes(
         _lines(_eventTypes.text),
       ),
@@ -500,13 +492,11 @@ class _SettingsSectionState extends State<SettingsSection> {
 
   /// Persist form draft only when Days/Dates counts align (1:1 + extra date).
   void _syncNormalizedDayDateFields(FestivalWorkspace draft) {
-    final normalizedDates = draft.dates.join('\n');
-    if (_dates.text != normalizedDates) _dates.text = normalizedDates;
-    final normalizedDays = draft.days.join('\n');
-    if (_days.text != normalizedDays) _days.text = normalizedDays;
-    if (_dateRollover.text != draft.dateRolloverTime) {
-      _dateRollover.text = draft.dateRolloverTime;
-    }
+    _daysEditorKey.currentState?.replace(draft.days, draft.dates);
+    final roll = DayDateAlignment.normalizeRolloverChoice(
+      draft.dateRolloverTime,
+    );
+    if (_dateRollover != roll) _dateRollover = roll;
   }
 
   String _cleanError(Object e) {
@@ -517,25 +507,22 @@ class _SettingsSectionState extends State<SettingsSection> {
   }
 
   Future<FestivalWorkspace> _draftReadyToPersist() async {
-    final draft = _draft();
+    final collected = _daysEditorKey.currentState?.collect();
+    if (_daysEditorKey.currentState != null && collected == null) {
+      throw StateError(
+        _daysEditorKey.currentState?.error ??
+            'Days and Dates could not be saved.',
+      );
+    }
+    final draft = collected == null
+        ? _draft()
+        : _draft().copyWith(days: collected.days, dates: collected.dates);
     _syncNormalizedDayDateFields(draft);
 
-    // Count rule uses the normalized lists that will actually be saved.
     final errors = DayDateAlignment.validateLists(
       days: draft.days,
       dates: draft.dates,
     );
-    // Also catch “7 date lines that collapse to 6 after dedupe” vs day count.
-    final rawDateLines = DayDateAlignment.meaningful(_lines(_dates.text));
-    if (rawDateLines.length != draft.dates.length &&
-        draft.days.isNotEmpty &&
-        draft.dates.length != draft.days.length + 1) {
-      errors.add(
-        'Some Date lines were removed as duplicates or invalid '
-        '(${rawDateLines.length} lines → ${draft.dates.length} unique dates). '
-        'Need exactly ${draft.days.length + 1} Dates for ${draft.days.length} Days.',
-      );
-    }
     if (errors.isNotEmpty) {
       throw StateError(errors.join('\n'));
     }
@@ -2260,31 +2247,13 @@ class _SettingsSectionState extends State<SettingsSection> {
               ),
             ),
             FormRow(
-              label: 'Days',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(controller: _days, maxLines: 4),
-                  const HintText(
-                    'One per line, in festival order (names are labels only). '
-                    'Line 1 pairs with Dates line 1, and so on.',
-                  ),
-                ],
-              ),
-            ),
-            FormRow(
-              label: 'Dates',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(controller: _dates, maxLines: 5),
-                  const HintText(
-                    'One per line as M/D/YYYY (no leading zeros). Must be '
-                    'consecutive calendar days, with exactly one more date than '
-                    'Days — the last date covers overnight on the final day. '
-                    'Save normalizes 01/13 → 1/13 and removes duplicates.',
-                  ),
-                ],
+              label: 'Days and Dates',
+              child: ScheduleDaysEditor(
+                key: _daysEditorKey,
+                days: widget.workspace.days,
+                dates: widget.workspace.dates,
+                enabled: !_busy,
+                onChanged: _onFormChanged,
               ),
             ),
             FormRow(
@@ -2292,14 +2261,20 @@ class _SettingsSectionState extends State<SettingsSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextField(
-                    controller: _dateRollover,
-                    decoration: const InputDecoration(hintText: '8:00'),
+                  PortalStringDropdown(
+                    value: _dateRollover,
+                    items: DayDateAlignment.rolloverHourChoices,
+                    enabled: !_busy,
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _dateRollover = value);
+                    },
                   ),
                   const HintText(
-                    'Start times from midnight until this time use the next '
-                    'Date in the list (same Day label). After this time, Date '
-                    'matches the Day’s base date. Typical: 8:00.',
+                    'Choose an hour from 00:00 to 11:00. Start times from '
+                    'midnight until this time use the next Date in the list '
+                    '(same Day label). After this time, Date matches the Day’s '
+                    'base date. Typical: 08:00.',
                   ),
                 ],
               ),

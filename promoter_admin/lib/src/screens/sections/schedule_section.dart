@@ -29,6 +29,7 @@ import 'package:promoter_admin/src/widgets/export_schedule_dialog.dart';
 import 'package:promoter_admin/src/widgets/layout_breakpoints.dart';
 import 'package:promoter_admin/src/widgets/portal_dropdown.dart';
 import 'package:promoter_admin/src/widgets/schedule_running_order_preview.dart';
+import 'package:promoter_admin/src/widgets/schedule_vocabulary_dialog.dart';
 import 'package:promoter_admin/src/widgets/umc_schedule_import_dialog.dart';
 import 'package:promoter_admin/src/widgets/url_image_preview.dart';
 
@@ -513,6 +514,43 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     );
     if (resolved == null) return;
     _date = DropdownOptions.pick(resolved, _dates);
+  }
+
+  Future<void> _editLocations() async {
+    final venues = await showScheduleLocationsDialog(
+      context: context,
+      venues: widget.workspace.venues,
+    );
+    if (venues == null || !mounted) return;
+    await widget.onWorkspaceChanged(widget.workspace.copyWith(venues: venues));
+    if (!mounted) return;
+    setState(() {
+      _venue = DropdownOptions.pick(_venue, DropdownOptions.withEmpty(venues));
+      _message = 'Locations saved to preferences.';
+      _error = null;
+    });
+  }
+
+  Future<void> _editDays() async {
+    final edited = await showScheduleDaysDialog(
+      context: context,
+      days: widget.workspace.days,
+      dates: widget.workspace.dates,
+    );
+    if (edited == null || !mounted) return;
+    await widget.onWorkspaceChanged(
+      widget.workspace.copyWith(days: edited.days, dates: edited.dates),
+    );
+    if (!mounted) return;
+    setState(() {
+      _day = DropdownOptions.pick(_day, DropdownOptions.withEmpty(edited.days));
+      _date = DropdownOptions.pick(
+        _date,
+        DropdownOptions.withEmpty(edited.dates),
+      );
+      _message = 'Days saved to preferences.';
+      _error = null;
+    });
   }
 
   void _onDayChanged(String? v) {
@@ -1537,181 +1575,170 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                               viewportWidth: constraints.maxWidth,
                               duoPortrait: duoPortrait,
                               child: DataTable(
-                                    columnSpacing: 14,
-                                    horizontalMargin: 8,
-                                    headingRowHeight: 40,
-                                    dataRowMinHeight: 40,
-                                    dataRowMaxHeight: adminTableRowHeight,
-                                    dividerThickness: 1,
-                                    border: TableBorder(
-                                      horizontalInside: BorderSide(
-                                        color: AppColors.panelBorder.withValues(
-                                          alpha: 0.85,
-                                        ),
-                                      ),
-                                      verticalInside: BorderSide(
-                                        color: AppColors.panelBorder.withValues(
-                                          alpha: 0.55,
-                                        ),
-                                      ),
+                                columnSpacing: 14,
+                                horizontalMargin: 8,
+                                headingRowHeight: 40,
+                                dataRowMinHeight: 40,
+                                dataRowMaxHeight: adminTableRowHeight,
+                                dividerThickness: 1,
+                                border: TableBorder(
+                                  horizontalInside: BorderSide(
+                                    color: AppColors.panelBorder.withValues(
+                                      alpha: 0.85,
                                     ),
-                                    headingRowColor: WidgetStateProperty.all(
-                                      const Color(0xFF222222),
+                                  ),
+                                  verticalInside: BorderSide(
+                                    color: AppColors.panelBorder.withValues(
+                                      alpha: 0.55,
                                     ),
-                                    columns: [
-                                      if (!duoPortrait)
-                                        DataColumn(
-                                          columnWidth: adminTableIntrinsicColumn,
-                                          label: Text('Sync'),
+                                  ),
+                                ),
+                                headingRowColor: WidgetStateProperty.all(
+                                  const Color(0xFF222222),
+                                ),
+                                columns: [
+                                  if (!duoPortrait)
+                                    DataColumn(
+                                      columnWidth: adminTableIntrinsicColumn,
+                                      label: Text('Sync'),
+                                    ),
+                                  DataColumn(
+                                    columnWidth: adminTableWideFlexColumn,
+                                    label: Text('Band'),
+                                  ),
+                                  DataColumn(
+                                    columnWidth: adminTableWideFlexColumn,
+                                    label: Text('Location'),
+                                  ),
+                                  if (!duoPortrait)
+                                    DataColumn(
+                                      columnWidth: adminTableIntrinsicColumn,
+                                      label: Text('Date'),
+                                    ),
+                                  DataColumn(
+                                    columnWidth: adminTableIntrinsicColumn,
+                                    label: Text('Day'),
+                                  ),
+                                  DataColumn(
+                                    columnWidth: adminTableIntrinsicColumn,
+                                    label: Text('Start'),
+                                  ),
+                                  if (!duoPortrait) ...[
+                                    DataColumn(
+                                      columnWidth: adminTableIntrinsicColumn,
+                                      label: Text('End'),
+                                    ),
+                                    DataColumn(
+                                      columnWidth: adminTableIntrinsicColumn,
+                                      label: Text('Type'),
+                                    ),
+                                  ],
+                                  DataColumn(
+                                    columnWidth: adminTableActionsColumn,
+                                    label: adminTableActionsHeading(),
+                                  ),
+                                ],
+                                rows: [
+                                  for (final i in order)
+                                    DataRow(
+                                      color: WidgetStateProperty.resolveWith((
+                                        _,
+                                      ) {
+                                        if (!highlightSync) return null;
+                                        if (_isOutstanding(_events[i])) {
+                                          return const Color(0xFF33280F);
+                                        }
+                                        if (_wasJustSynced(_events[i])) {
+                                          return const Color(0xFF1A2E1A);
+                                        }
+                                        return null;
+                                      }),
+                                      cells: [
+                                        if (!duoPortrait)
+                                          DataCell(_syncChipFor(_events[i])),
+                                        DataCell(
+                                          adminTableText(_events[i].band),
                                         ),
-                                      DataColumn(
-                                        columnWidth: adminTableWideFlexColumn,
-                                        label: Text('Band'),
-                                      ),
-                                      DataColumn(
-                                        columnWidth: adminTableWideFlexColumn,
-                                        label: Text('Location'),
-                                      ),
-                                      if (!duoPortrait)
-                                        DataColumn(
-                                          columnWidth: adminTableIntrinsicColumn,
-                                          label: Text('Date'),
+                                        DataCell(
+                                          adminTableText(_events[i].location),
                                         ),
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('Day'),
-                                      ),
-                                      DataColumn(
-                                        columnWidth: adminTableIntrinsicColumn,
-                                        label: Text('Start'),
-                                      ),
-                                      if (!duoPortrait) ...[
-                                        DataColumn(
-                                          columnWidth: adminTableIntrinsicColumn,
-                                          label: Text('End'),
+                                        if (!duoPortrait)
+                                          DataCell(
+                                            adminTableText(
+                                              _events[i].date,
+                                              maxWidth: 88,
+                                            ),
+                                          ),
+                                        DataCell(
+                                          adminTableText(
+                                            _events[i].day,
+                                            maxWidth: 72,
+                                          ),
                                         ),
-                                        DataColumn(
-                                          columnWidth: adminTableIntrinsicColumn,
-                                          label: Text('Type'),
+                                        DataCell(
+                                          adminTableText(
+                                            _events[i].startTime,
+                                            maxWidth: 64,
+                                          ),
+                                        ),
+                                        if (!duoPortrait) ...[
+                                          DataCell(
+                                            adminTableText(
+                                              _events[i].endTime,
+                                              maxWidth: 64,
+                                            ),
+                                          ),
+                                          DataCell(
+                                            adminTableText(
+                                              _events[i].type,
+                                              maxWidth: 100,
+                                            ),
+                                          ),
+                                        ],
+                                        DataCell(
+                                          adminTableActionsCell([
+                                            OutlinedButton(
+                                              style: OutlinedButton.styleFrom(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8,
+                                                    ),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed:
+                                                  !_canEdit || _committing
+                                                  ? null
+                                                  : () => _startEdit(i),
+                                              child: const Text('Edit'),
+                                            ),
+                                            OutlinedButton(
+                                              style: OutlinedButton.styleFrom(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8,
+                                                    ),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed:
+                                                  !_canEdit || _committing
+                                                  ? null
+                                                  : () => _deleteEvent(i),
+                                              child: const Text('Delete'),
+                                            ),
+                                          ]),
                                         ),
                                       ],
-                                      DataColumn(
-                                        columnWidth: adminTableActionsColumn,
-                                        label: adminTableActionsHeading(),
-                                      ),
-                                    ],
-                                    rows: [
-                                      for (final i in order)
-                                        DataRow(
-                                          color:
-                                              WidgetStateProperty.resolveWith((
-                                                _,
-                                              ) {
-                                                if (!highlightSync) return null;
-                                                if (_isOutstanding(
-                                                  _events[i],
-                                                )) {
-                                                  return const Color(
-                                                    0xFF33280F,
-                                                  );
-                                                }
-                                                if (_wasJustSynced(
-                                                  _events[i],
-                                                )) {
-                                                  return const Color(
-                                                    0xFF1A2E1A,
-                                                  );
-                                                }
-                                                return null;
-                                              }),
-                                          cells: [
-                                            if (!duoPortrait)
-                                              DataCell(_syncChipFor(_events[i])),
-                                            DataCell(
-                                              adminTableText(_events[i].band),
-                                            ),
-                                            DataCell(
-                                              adminTableText(
-                                                _events[i].location,
-                                              ),
-                                            ),
-                                            if (!duoPortrait)
-                                              DataCell(
-                                                adminTableText(
-                                                  _events[i].date,
-                                                  maxWidth: 88,
-                                                ),
-                                              ),
-                                            DataCell(
-                                              adminTableText(
-                                                _events[i].day,
-                                                maxWidth: 72,
-                                              ),
-                                            ),
-                                            DataCell(
-                                              adminTableText(
-                                                _events[i].startTime,
-                                                maxWidth: 64,
-                                              ),
-                                            ),
-                                            if (!duoPortrait) ...[
-                                              DataCell(
-                                                adminTableText(
-                                                  _events[i].endTime,
-                                                  maxWidth: 64,
-                                                ),
-                                              ),
-                                              DataCell(
-                                                adminTableText(
-                                                  _events[i].type,
-                                                  maxWidth: 100,
-                                                ),
-                                              ),
-                                            ],
-                                            DataCell(
-                                              adminTableActionsCell([
-                                                OutlinedButton(
-                                                  style: OutlinedButton.styleFrom(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 8,
-                                                        ),
-                                                    minimumSize: Size.zero,
-                                                    tapTargetSize:
-                                                        MaterialTapTargetSize
-                                                            .shrinkWrap,
-                                                  ),
-                                                  onPressed:
-                                                      !_canEdit || _committing
-                                                      ? null
-                                                      : () => _startEdit(i),
-                                                  child: const Text('Edit'),
-                                                ),
-                                                OutlinedButton(
-                                                  style: OutlinedButton.styleFrom(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 8,
-                                                        ),
-                                                    minimumSize: Size.zero,
-                                                    tapTargetSize:
-                                                        MaterialTapTargetSize
-                                                            .shrinkWrap,
-                                                  ),
-                                                  onPressed:
-                                                      !_canEdit || _committing
-                                                      ? null
-                                                      : () => _deleteEvent(i),
-                                                  child: const Text('Delete'),
-                                                ),
-                                              ]),
-                                            ),
-                                          ],
-                                        ),
-                                    ],
-                                  ),
+                                    ),
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -1839,67 +1866,63 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                               viewportWidth: constraints.maxWidth,
                               duoPortrait: false,
                               child: DataTable(
-                                    columnSpacing: 18,
-                                    horizontalMargin: 8,
-                                    headingRowHeight: 40,
-                                    dataRowMinHeight: 36,
-                                    dataRowMaxHeight: adminTableRowHeight,
-                                    dividerThickness: 1,
-                                    border: TableBorder(
-                                      horizontalInside: BorderSide(
-                                        color: AppColors.panelBorder.withValues(
-                                          alpha: 0.85,
-                                        ),
-                                      ),
-                                      verticalInside: BorderSide(
-                                        color: AppColors.panelBorder.withValues(
-                                          alpha: 0.55,
-                                        ),
-                                      ),
+                                columnSpacing: 18,
+                                horizontalMargin: 8,
+                                headingRowHeight: 40,
+                                dataRowMinHeight: 36,
+                                dataRowMaxHeight: adminTableRowHeight,
+                                dividerThickness: 1,
+                                border: TableBorder(
+                                  horizontalInside: BorderSide(
+                                    color: AppColors.panelBorder.withValues(
+                                      alpha: 0.85,
                                     ),
-                                    headingRowColor: WidgetStateProperty.all(
-                                      const Color(0xFF222222),
-                                    ),
-                                    columns: [
-                                      DataColumn(
-                                        columnWidth: adminTableWideFlexColumn,
-                                        label: Text('Band'),
-                                      ),
-                                      for (final t in typeCols)
-                                        DataColumn(
-                                          columnWidth:
-                                              adminTableIntrinsicColumn,
-                                          label: Text(t),
-                                        ),
-                                    ],
-                                    rows: [
-                                      for (final band in bands)
-                                        DataRow(
-                                          cells: [
-                                            DataCell(adminTableText(band)),
-                                            for (final t in typeCols)
-                                              DataCell(
-                                                Text(
-                                                  '${stats[band]?[t] ?? 0}',
-                                                  style: TextStyle(
-                                                    color:
-                                                        (stats[band]?[t] ??
-                                                                0) ==
-                                                            0
-                                                        ? AppColors.muted
-                                                        : AppColors.heading,
-                                                    fontWeight:
-                                                        (stats[band]?[t] ?? 0) >
-                                                            0
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w400,
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                    ],
                                   ),
+                                  verticalInside: BorderSide(
+                                    color: AppColors.panelBorder.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                  ),
+                                ),
+                                headingRowColor: WidgetStateProperty.all(
+                                  const Color(0xFF222222),
+                                ),
+                                columns: [
+                                  DataColumn(
+                                    columnWidth: adminTableWideFlexColumn,
+                                    label: Text('Band'),
+                                  ),
+                                  for (final t in typeCols)
+                                    DataColumn(
+                                      columnWidth: adminTableIntrinsicColumn,
+                                      label: Text(t),
+                                    ),
+                                ],
+                                rows: [
+                                  for (final band in bands)
+                                    DataRow(
+                                      cells: [
+                                        DataCell(adminTableText(band)),
+                                        for (final t in typeCols)
+                                          DataCell(
+                                            Text(
+                                              '${stats[band]?[t] ?? 0}',
+                                              style: TextStyle(
+                                                color:
+                                                    (stats[band]?[t] ?? 0) == 0
+                                                    ? AppColors.muted
+                                                    : AppColors.heading,
+                                                fontWeight:
+                                                    (stats[band]?[t] ?? 0) > 0
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w400,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -2116,19 +2139,27 @@ class _ScheduleSectionState extends State<ScheduleSection> {
             FormRow(
               label: 'Venue',
               requiredField: true,
-              child: PortalStringDropdown(
-                value: _venue,
-                items: _venues,
-                onChanged: (v) => setState(() => _venue = v),
+              child: _dropdownWithEdit(
+                dropdown: PortalStringDropdown(
+                  value: _venue,
+                  items: _venues,
+                  onChanged: (v) => setState(() => _venue = v),
+                ),
+                editLabel: 'Edit locations',
+                onEdit: _editLocations,
               ),
             ),
             FormRow(
               label: 'Day',
               requiredField: true,
-              child: PortalStringDropdown(
-                value: _day,
-                items: _days,
-                onChanged: _onDayChanged,
+              child: _dropdownWithEdit(
+                dropdown: PortalStringDropdown(
+                  value: _day,
+                  items: _days,
+                  onChanged: _onDayChanged,
+                ),
+                editLabel: 'Edit days',
+                onEdit: _editDays,
               ),
             ),
             FormRow(
@@ -2137,10 +2168,14 @@ class _ScheduleSectionState extends State<ScheduleSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PortalStringDropdown(
-                    value: _date,
-                    items: _dates,
-                    onChanged: (v) => setState(() => _date = v),
+                  _dropdownWithEdit(
+                    dropdown: PortalStringDropdown(
+                      value: _date,
+                      items: _dates,
+                      onChanged: (v) => setState(() => _date = v),
+                    ),
+                    editLabel: 'Edit days',
+                    onEdit: _editDays,
                   ),
                   const Padding(
                     padding: EdgeInsets.only(top: 6),
@@ -2326,6 +2361,21 @@ class _ScheduleSectionState extends State<ScheduleSection> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _dropdownWithEdit({
+    required Widget dropdown,
+    required String editLabel,
+    required Future<void> Function() onEdit,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: dropdown),
+        const SizedBox(width: 8),
+        TextButton(onPressed: _canEdit ? onEdit : null, child: Text(editLabel)),
+      ],
     );
   }
 }

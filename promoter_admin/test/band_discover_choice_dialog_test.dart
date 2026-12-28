@@ -183,6 +183,96 @@ void main() {
     expect(find.text('No logo'), findsOneWidget);
   });
 
+  testWidgets('artwork spinner stays until lookup attempts finish', (
+    tester,
+  ) async {
+    final covers = StreamController<BandDiscoverChoice>(sync: true);
+    addTearDown(covers.close);
+    const pending = BandDiscoverChoice(
+      name: 'Lockjaw',
+      source: 'musicbrainz',
+      city: 'Milwaukee',
+      musicBrainzUrl:
+          'https://musicbrainz.org/artist/2cd0a0f6-cde2-44eb-8431-b0995460d03c',
+      artworkPending: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return TextButton(
+                onPressed: () {
+                  showBandDiscoverChoiceDialog(
+                    context: context,
+                    bandName: 'Lockjaw',
+                    choices: const [pending],
+                    coverUpdates: covers.stream,
+                  );
+                },
+                child: const Text('open'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('No logo'), findsNothing);
+
+    covers.add(pending.copyWith(artworkPending: false));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('No logo'), findsOneWidget);
+  });
+
+  testWidgets('Bandcamp spinner stays until that artwork lookup finishes', (
+    tester,
+  ) async {
+    final covers = StreamController<BandDiscoverChoice>(sync: true);
+    addTearDown(covers.close);
+    const pending = BandDiscoverChoice(
+      name: 'Lockjaw',
+      source: 'bandcamp',
+      bandcampUrl: 'https://lockjaw.bandcamp.com',
+      artworkPending: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return TextButton(
+                onPressed: () {
+                  showBandDiscoverChoiceDialog(
+                    context: context,
+                    bandName: 'Lockjaw',
+                    choices: const [pending],
+                    coverUpdates: covers.stream,
+                  );
+                },
+                child: const Text('open'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('No logo'), findsNothing);
+
+    covers.add(pending.copyWith(artworkPending: false));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('No logo'), findsOneWidget);
+  });
+
   testWidgets('a loaded logo stays after it scrolls off and back', (
     tester,
   ) async {

@@ -26,6 +26,7 @@ import 'package:promoter_admin/src/widgets/dropbox_folder_picker.dart';
 import 'package:promoter_admin/src/widgets/export_artists_dialog.dart';
 import 'package:promoter_admin/src/widgets/layout_breakpoints.dart';
 import 'package:promoter_admin/src/widgets/portal_dropdown.dart';
+import 'package:promoter_admin/src/widgets/schedule_vocabulary_dialog.dart';
 import 'package:promoter_admin/src/widgets/url_image_preview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -41,6 +42,7 @@ class BandsSection extends StatefulWidget {
     required this.onFormModeChanged,
     required this.dropboxConnected,
     required this.onConnectDropbox,
+    required this.onWorkspaceChanged,
     this.onTestingDataChanged,
   });
 
@@ -53,6 +55,7 @@ class BandsSection extends StatefulWidget {
   final ValueChanged<bool> onFormModeChanged;
   final bool dropboxConnected;
   final Future<void> Function() onConnectDropbox;
+  final Future<void> Function(FestivalWorkspace) onWorkspaceChanged;
   final VoidCallback? onTestingDataChanged;
 
   @override
@@ -97,9 +100,14 @@ class _BandsSectionState extends State<BandsSection> {
   final _description = TextEditingController();
   String _loadedDescriptionText = '';
   final _filter = TextEditingController();
+  final _formScroll = ScrollController();
 
   /// One or more Day dropdown values (empty string = unset). Duplicates disallowed.
   List<String> _daySelections = [DropdownOptions.empty];
+
+  /// Band name the current Metal Archives and MusicBrainz links belong to.
+  /// A Discover after this name changes clears those links first.
+  String _nameForCurrentLinks = '';
 
   bool get _isEditing => _editingIndex != null;
   bool get _useCityState => widget.workspace.useCityStateField;
@@ -221,6 +229,46 @@ class _BandsSectionState extends State<BandsSection> {
       _editingIndex = null;
       _resetDescriptionState();
     }
+    if (!_sameDays(oldWidget.workspace.days, widget.workspace.days)) {
+      _dropMissingDaySelections();
+    }
+  }
+
+  bool _sameDays(List<String> left, List<String> right) {
+    if (left.length != right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      if (left[i] != right[i]) return false;
+    }
+    return true;
+  }
+
+  void _dropMissingDaySelections() {
+    final approved = {
+      for (final day in DayDateAlignment.meaningful(widget.workspace.days)) day,
+    };
+    _daySelections = [
+      for (final day in _daySelections)
+        if (day.trim().isEmpty || approved.contains(day.trim())) day,
+    ];
+    _syncDaySelectionsOrder();
+  }
+
+  Future<void> _editDays() async {
+    final edited = await showScheduleDaysDialog(
+      context: context,
+      days: widget.workspace.days,
+      dates: widget.workspace.dates,
+    );
+    if (edited == null || !mounted) return;
+    await widget.onWorkspaceChanged(
+      widget.workspace.copyWith(days: edited.days, dates: edited.dates),
+    );
+    if (!mounted) return;
+    setState(() {
+      _dropMissingDaySelections();
+      _message = 'Days saved to preferences.';
+      _error = null;
+    });
   }
 
   @override
@@ -241,7 +289,22 @@ class _BandsSectionState extends State<BandsSection> {
     _priorYears.dispose();
     _description.dispose();
     _filter.dispose();
+    _formScroll.dispose();
     super.dispose();
+  }
+
+  /// The save button is at the bottom of the artist form. Scroll back to the
+  /// error banner so a blocked save is visible without a manual scroll.
+  void _showFormError(String message) {
+    setState(() => _error = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_formScroll.hasClients) return;
+      _formScroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   void _clearForm() {
@@ -262,6 +325,7 @@ class _BandsSectionState extends State<BandsSection> {
     _daySelections = [DropdownOptions.empty];
     _description.clear();
     _loadedDescriptionText = '';
+    _nameForCurrentLinks = '';
     _discoverStatus = null;
     _discoverWarnings = null;
     _discoverPickListUrl = null;
@@ -270,6 +334,7 @@ class _BandsSectionState extends State<BandsSection> {
 
   void _fillForm(BandRow band) {
     _name.text = band.name;
+    _nameForCurrentLinks = band.name.trim();
     final storedLink = (band.fields['metalArchives'] ?? '').trim();
     if (bandLinkFieldForUrl(storedLink) == StoredBandLinkField.musicBrainz) {
       _metalArchives.clear();
@@ -392,8 +457,8 @@ class _BandsSectionState extends State<BandsSection> {
       setState(() {
         _loadingDescriptionText = false;
         _descriptionLoadFailed = true;
-        _error = 'Could not load the description: $e';
       });
+      _showFormError('Could not load the description: $e');
     }
   }
 
@@ -592,9 +657,15 @@ class _BandsSectionState extends State<BandsSection> {
   }
 
   Future<void> _runDiscover() async {
+    final band = _name.text.trim();
+    // Old page links would make Discover reload the previous band.
+    if (band.toLowerCase() != _nameForCurrentLinks.toLowerCase()) {
+      _metalArchives.clear();
+      _musicBrainz.clear();
+      _nameForCurrentLinks = band;
+    }
     final ma = _metalArchives.text.trim();
     final mb = _musicBrainz.text.trim();
-    final band = _name.text.trim();
     if (ma.isEmpty && mb.isEmpty && band.isEmpty) {
       setState(() {
         _discoverStatus =
@@ -748,6 +819,7 @@ class _BandsSectionState extends State<BandsSection> {
     fill(_name, 'bandName');
     fill(_metalArchives, 'metalArchives');
     fill(_musicBrainz, 'musicBrainz');
+    _nameForCurrentLinks = _name.text.trim();
     fill(_latestAlbum, 'latestAlbum');
     fill(_site, 'officalSite');
     fill(_image, 'imageUrl');
@@ -778,7 +850,19 @@ class _BandsSectionState extends State<BandsSection> {
     if (!_canEdit) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = 'Artist name is required.');
+      _showFormError('Artist name is required.');
+      return;
+    }
+    final existing = LineupService.bandNamed(
+      _bands,
+      name,
+      exceptIndex: _editingIndex,
+    );
+    if (existing != null) {
+      _showFormError(
+        '“${existing.name}” is already in the lineup. '
+        'Edit that artist instead of saving another record with the same name.',
+      );
       return;
     }
     if (!widget.dropboxConnected) {
@@ -820,10 +904,8 @@ class _BandsSectionState extends State<BandsSection> {
       widget.onTabChanged(BandsTab.list);
       widget.onTestingDataChanged?.call();
     } catch (e) {
-      setState(() {
-        _saving = false;
-        _error = e.toString();
-      });
+      setState(() => _saving = false);
+      _showFormError(e.toString());
     }
   }
 
@@ -1281,12 +1363,14 @@ class _BandsSectionState extends State<BandsSection> {
 
   Widget _buildForm() {
     return SingleChildScrollView(
+      controller: _formScroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       child: PortalPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_error != null) StatusBanner(text: _error!, isError: true),
+            if (_message != null) StatusBanner(text: _message!),
             if (!widget.dropboxConnected)
               const StatusBanner(
                 text: 'Connect Dropbox in Settings to save artists.',
@@ -1539,16 +1623,24 @@ class _BandsSectionState extends State<BandsSection> {
                             icon: const Icon(Icons.add_circle_outline),
                           ),
                         ],
+                        if (i == 0) ...[
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: _canEdit ? _editDays : null,
+                            child: const Text('Edit days'),
+                          ),
+                        ],
                       ],
                     ),
                   ],
                   HintText(
                     _approvedDays.isEmpty
-                        ? 'No Day choices yet. Add approved Day labels under '
-                              'Settings (Days), then return here.'
-                        : 'Optional. Choices come from Settings → Days '
-                              '(same list as Schedule Entry). Use + when a band '
-                              'plays more than one day (stored as Day 1;Day 2).',
+                        ? 'No Day choices yet. Use Edit days to add Day labels, '
+                              'or add them under Settings (Days).'
+                        : 'Optional. Choices come from the same Days list as '
+                              'Schedule Entry. Use Edit days to add or change '
+                              'Day labels. Use + when a band plays more than '
+                              'one day (stored as Day 1;Day 2).',
                   ),
                 ],
               ),

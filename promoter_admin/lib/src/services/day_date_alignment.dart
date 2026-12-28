@@ -11,6 +11,29 @@ class DayDateAlignment {
 
   static const defaultRolloverTime = '8:00';
 
+  /// Hourly Date rollover choices from midnight through 11:00.
+  static const rolloverHourChoices = [
+    '00:00',
+    '01:00',
+    '02:00',
+    '03:00',
+    '04:00',
+    '05:00',
+    '06:00',
+    '07:00',
+    '08:00',
+    '09:00',
+    '10:00',
+    '11:00',
+  ];
+
+  /// Snap a stored rollover onto the hourly picklist, 00:00 through 11:00.
+  static String normalizeRolloverChoice(String? raw) {
+    final (hour, _) = parseRolloverTime(raw);
+    final clamped = hour < 0 ? 0 : (hour > 11 ? 11 : hour);
+    return '${clamped.toString().padLeft(2, '0')}:00';
+  }
+
   /// Non-blank vocabulary lines (ignores empty / single-space placeholders).
   static List<String> meaningful(Iterable<String> raw) {
     final out = <String>[];
@@ -71,7 +94,8 @@ class DayDateAlignment {
     for (final s in meaningful(raw)) {
       final dt = parseDate(s);
       if (dt == null) continue;
-      final key = '${dt.year}-${dt.month.toString().padLeft(2, '0')}-'
+      final key =
+          '${dt.year}-${dt.month.toString().padLeft(2, '0')}-'
           '${dt.day.toString().padLeft(2, '0')}';
       byKey.putIfAbsent(key, () => dt);
     }
@@ -126,10 +150,7 @@ class DayDateAlignment {
   }
 
   /// User-facing artist Day (`Pre, Day 1`), ordered by Settings → Days when given.
-  static String displayDayTokens(
-    String raw, {
-    List<String>? preferredOrder,
-  }) =>
+  static String displayDayTokens(String raw, {List<String>? preferredOrder}) =>
       orderDayTokens(
         parseDayTokens(raw),
         preferredOrder: preferredOrder,
@@ -278,6 +299,101 @@ class DayDateAlignment {
     }
     return dateList[i];
   }
+
+  /// Move every date by the same number of days so [index] becomes [nextDate].
+  ///
+  /// The list stays consecutive. Returns null when either date cannot be read.
+  static List<String>? shiftDatesKeepingConsecutive({
+    required List<String> dates,
+    required int index,
+    required String nextDate,
+  }) {
+    final list = meaningful(dates);
+    if (index < 0 || index >= list.length) return null;
+    final target = parseDate(nextDate);
+    final current = parseDate(list[index]);
+    if (target == null || current == null) return null;
+    final delta = _dayNumber(target) - _dayNumber(current);
+    return [
+      for (final raw in list) formatDate(_addDays(parseDate(raw)!, delta)),
+    ];
+  }
+
+  /// Add one Day and keep Dates consecutive with one overnight date.
+  ///
+  /// The first Day needs [firstDate]. Later Days take the current overnight
+  /// date, and a new overnight date is added after that.
+  static ({List<String> days, List<String> dates})? appendDayDate({
+    required List<String> days,
+    required List<String> dates,
+    required String day,
+    String firstDate = '',
+    bool atStart = false,
+  }) {
+    final label = day.trim();
+    if (label.isEmpty) return null;
+    final d = normalizeDays(days);
+    if (d.any((item) => item.toLowerCase() == label.toLowerCase())) {
+      return null;
+    }
+    final t = meaningful(dates);
+    if (d.isEmpty) {
+      final start = parseDate(firstDate);
+      if (start == null) return null;
+      return (
+        days: [label],
+        dates: [formatDate(start), formatDate(_addDays(start, 1))],
+      );
+    }
+    if (t.length != d.length + 1 || !datesAreConsecutive(t)) return null;
+    if (atStart) {
+      final first = parseDate(t.first);
+      if (first == null) return null;
+      return (
+        days: [label, ...d],
+        dates: [formatDate(_addDays(first, -1)), ...t],
+      );
+    }
+    final overnight = parseDate(t.last);
+    if (overnight == null) return null;
+    return (
+      days: [...d, label],
+      dates: [...t, formatDate(_addDays(overnight, 1))],
+    );
+  }
+
+  /// Remove one Day and rebuild consecutive Dates, including the overnight date.
+  static ({List<String> days, List<String> dates})? removeDayDate({
+    required List<String> days,
+    required List<String> dates,
+    required int index,
+  }) {
+    final d = normalizeDays(days);
+    final t = meaningful(dates);
+    if (index < 0 || index >= d.length) return null;
+    final nextDays = [...d]..removeAt(index);
+    if (nextDays.isEmpty) return (days: <String>[], dates: <String>[]);
+    if (t.isEmpty) return null;
+    final startRaw = index == 0 && t.length > 1 ? t[1] : t.first;
+    final start = parseDate(startRaw);
+    if (start == null) return null;
+    return (
+      days: nextDays,
+      dates: [
+        for (var i = 0; i < nextDays.length + 1; i++)
+          formatDate(_addDays(start, i)),
+      ],
+    );
+  }
+
+  static int _dayNumber(DateTime dt) => DateTime.utc(
+    dt.year,
+    dt.month,
+    dt.day,
+  ).difference(DateTime.utc(1970)).inDays;
+
+  static DateTime _addDays(DateTime dt, int days) =>
+      DateTime(dt.year, dt.month, dt.day + days);
 
   /// If Load found N days and N dates, append the next calendar day as overnight buffer.
   static List<String> ensureOvernightBuffer({

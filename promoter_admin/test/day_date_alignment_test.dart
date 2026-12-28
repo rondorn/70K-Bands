@@ -208,10 +208,10 @@ Dirt,Blue Grape Music Stage,06/05/2026,Day 1,14:10,14:35,Show, , ,
 
   group('artist Day tokens', () {
     test('parseDayTokens splits on semicolon', () {
-      expect(
-        DayDateAlignment.parseDayTokens('Day 1;Day 2;'),
-        ['Day 1', 'Day 2'],
-      );
+      expect(DayDateAlignment.parseDayTokens('Day 1;Day 2;'), [
+        'Day 1',
+        'Day 2',
+      ]);
       expect(DayDateAlignment.parseDayTokens(''), isEmpty);
       expect(DayDateAlignment.parseDayTokens('Pre'), ['Pre']);
     });
@@ -231,35 +231,80 @@ Dirt,Blue Grape Music Stage,06/05/2026,Day 1,14:10,14:35,Show, , ,
     });
 
     test('displayDayTokens uses comma separation', () {
-      expect(
-        DayDateAlignment.displayDayTokens('Day 1;Day 2'),
-        'Day 1, Day 2',
-      );
+      expect(DayDateAlignment.displayDayTokens('Day 1;Day 2'), 'Day 1, Day 2');
     });
 
     test('order follows Settings → Days preference list', () {
       const prefs = ['Pre', 'Day 1', 'Day 2', 'Day 3'];
       expect(
-        DayDateAlignment.joinDayTokens(
-          ['Day 1', 'Pre'],
-          preferredOrder: prefs,
-        ),
+        DayDateAlignment.joinDayTokens(['Day 1', 'Pre'], preferredOrder: prefs),
         'Pre;Day 1',
       );
       expect(
-        DayDateAlignment.displayDayTokens(
-          'Day 1;Pre',
-          preferredOrder: prefs,
-        ),
+        DayDateAlignment.displayDayTokens('Day 1;Pre', preferredOrder: prefs),
         'Pre, Day 1',
       );
       expect(
-        DayDateAlignment.orderDayTokens(
-          ['Day 2', 'Pre', 'Day 1'],
-          preferredOrder: prefs,
-        ),
+        DayDateAlignment.orderDayTokens([
+          'Day 2',
+          'Pre',
+          'Day 1',
+        ], preferredOrder: prefs),
         ['Pre', 'Day 1', 'Day 2'],
       );
+    });
+  });
+
+  group('schedule day and date edits', () {
+    test('shifting one date moves the whole consecutive list', () {
+      final shifted = DayDateAlignment.shiftDatesKeepingConsecutive(
+        dates: ['1/13/2026', '1/14/2026', '1/15/2026'],
+        index: 0,
+        nextDate: '1/13/2027',
+      );
+      expect(shifted, ['1/13/2027', '1/14/2027', '1/15/2027']);
+    });
+
+    test('adding a day appends the next overnight date', () {
+      final next = DayDateAlignment.appendDayDate(
+        days: ['Day 1'],
+        dates: ['1/13/2027', '1/14/2027'],
+        day: 'Day 2',
+      );
+      expect(next?.days, ['Day 1', 'Day 2']);
+      expect(next?.dates, ['1/13/2027', '1/14/2027', '1/15/2027']);
+    });
+
+    test('adding a day at the start uses the previous calendar date', () {
+      final next = DayDateAlignment.appendDayDate(
+        days: ['Day 1'],
+        dates: ['1/13/2027', '1/14/2027'],
+        day: 'Pre',
+        atStart: true,
+      );
+      expect(next?.days, ['Pre', 'Day 1']);
+      expect(next?.dates, ['1/12/2027', '1/13/2027', '1/14/2027']);
+    });
+
+    test('rollover picklist snaps to hourly choices from 00:00 to 11:00', () {
+      expect(DayDateAlignment.rolloverHourChoices.first, '00:00');
+      expect(DayDateAlignment.rolloverHourChoices.last, '11:00');
+      expect(DayDateAlignment.rolloverHourChoices, hasLength(12));
+      expect(DayDateAlignment.normalizeRolloverChoice('8:00'), '08:00');
+      expect(DayDateAlignment.normalizeRolloverChoice('08:00'), '08:00');
+      expect(DayDateAlignment.normalizeRolloverChoice('8:30'), '08:00');
+      expect(DayDateAlignment.normalizeRolloverChoice('14:00'), '11:00');
+      expect(DayDateAlignment.normalizeRolloverChoice(''), '08:00');
+    });
+
+    test('removing a middle day repacks consecutive dates', () {
+      final next = DayDateAlignment.removeDayDate(
+        days: ['Day 1', 'Day 2', 'Day 3'],
+        dates: ['1/13/2027', '1/14/2027', '1/15/2027', '1/16/2027'],
+        index: 1,
+      );
+      expect(next?.days, ['Day 1', 'Day 3']);
+      expect(next?.dates, ['1/13/2027', '1/14/2027', '1/15/2027']);
     });
   });
 }

@@ -70,7 +70,11 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
     super.initState();
     _choices = List<BandDiscoverChoice>.of(widget.choices);
     _warning = widget.warning;
-    _covers = widget.coverUpdates?.listen(_onCover, onError: (_) {});
+    _covers = widget.coverUpdates?.listen(
+      _onCover,
+      onError: (_) {},
+      onDone: _artworkAttemptsFinished,
+    );
     _warnings = widget.warningUpdates?.listen((text) {
       if (!mounted) return;
       final next = text.trim();
@@ -120,6 +124,21 @@ class _BandDiscoverChoiceDialogState extends State<BandDiscoverChoiceDialog> {
     if (identical(next, _choices) || !mounted) return;
     _rememberLogo(updated.logoUrl);
     _keepScroll(() => setState(() => _choices = next));
+  }
+
+  /// The lookup stream closed. Any row still waiting has no more attempts.
+  void _artworkAttemptsFinished() {
+    if (!mounted) return;
+    if (_choices.every((choice) => !choice.artworkPending)) return;
+    setState(() {
+      _choices = [
+        for (final choice in _choices)
+          if (choice.artworkPending)
+            choice.copyWith(artworkPending: false)
+          else
+            choice,
+      ];
+    });
   }
 
   @override
@@ -235,6 +254,7 @@ class _ChoiceCard extends StatelessWidget {
               children: [
                 _ChoiceLogo(
                   url: choice.logoUrl,
+                  artworkPending: choice.artworkPending,
                   logos: logos,
                   loadLogo: loadLogo,
                 ),
@@ -333,9 +353,15 @@ class _ChooserLogoMemory {
 }
 
 class _ChoiceLogo extends StatefulWidget {
-  const _ChoiceLogo({required this.url, required this.logos, this.loadLogo});
+  const _ChoiceLogo({
+    required this.url,
+    required this.artworkPending,
+    required this.logos,
+    this.loadLogo,
+  });
 
   final String url;
+  final bool artworkPending;
   final _ChooserLogoMemory logos;
   final Future<Uint8List?> Function(String url)? loadLogo;
 
@@ -362,7 +388,8 @@ class _ChoiceLogoState extends State<_ChoiceLogo>
   void didUpdateWidget(_ChoiceLogo oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (resolvePreviewImageUrl(oldWidget.url) ==
-        resolvePreviewImageUrl(widget.url)) {
+            resolvePreviewImageUrl(widget.url) &&
+        oldWidget.artworkPending == widget.artworkPending) {
       return;
     }
     _start(widget.url);
@@ -407,7 +434,9 @@ class _ChoiceLogoState extends State<_ChoiceLogo>
   Widget build(BuildContext context) {
     super.build(context);
     Widget child;
-    if (_loading) {
+    final waitingForArtwork =
+        widget.artworkPending && resolvePreviewImageUrl(widget.url).isEmpty;
+    if (_loading || waitingForArtwork) {
       child = const SizedBox(
         width: 18,
         height: 18,

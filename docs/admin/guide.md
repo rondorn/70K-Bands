@@ -146,8 +146,8 @@ Otherwise you’ll mainly use Settings once:
 - **File access** — what you can edit (Artists, Schedule, Descriptions) and whether **Reports** is shown. Use **Refresh file access** if rights were just shared and buttons still look locked. Uncheck a row if detection is wrong or you don’t use that area. **Reports** is based on write access to the reports folder.  
 - **Folder access** — (festival owners) invite collaborators by email to specific Dropbox folders (artists, schedule, descriptions, alerts, reports, or master pointer files).  
 - **Lineup options** — **Use city/state fields** for festivals that track local artist location.  
-- **Venues / Days / Dates / Date rollover / Event types** — vocabulary for Schedule Entry (filled from a setup import, or once by Load when empty; you edit afterward).  
-- **Days / Dates** — keep them in matching order (first Day with first Date, and so on). You need **one more date than days** so late-night sets that spill past midnight still land on the right calendar day. **Date rollover** (default 8:00 AM) is the cutoff: times before that still count as the previous festival day. Schedule Entry fills **Date** for you when you pick **Day** and start time; change Date by hand if needed.  
+- **Venues / Days / Dates / Date rollover / Event types** — lists Schedule Entry uses (filled from a setup import, or once by Load when empty). You can still edit these lists here. While adding an artist, **Edit days** next to **Day** is usually faster. While entering the schedule, **Edit locations** and **Edit days** on the entry form are usually faster. Saving those editors updates these Settings lists.  
+- **Days and Dates** — each **Day Label** sits beside its Date, same as **Edit days** on Artists and Schedule Entry. If the list is empty, enter the first Day Label and Date, then **Add Day**. After that, **Add Day before** or **Add Day after** fills the next Date for you. Changing a Date moves the other Dates so they stay consecutive. The last Date is the overnight date after the final Day. Then **Save configuration**. **Date rollover** is a picklist from **00:00** to **11:00**, one hour at a time (default **08:00**). Times before that cutoff still count as the previous festival day. Schedule Entry fills **Date** for you when you pick **Day** and start time; change Date by hand if needed.  
 - **Load festival data** — pull Testing/Production file URLs and fill empty Venues / Days / Dates / Event types from Production. Existing lists are kept (not overwritten).  
 - **Save configuration** — saves your local settings. The button stays dim until something changed; a reminder appears when you have unsaved edits. Changing Venues / Days / Dates / Event types refreshes Schedule Entry menus.  
 - **Publish to Production…** — shortcut to the Publish screen (same as CONFIG → **Publish**).  
@@ -189,12 +189,12 @@ See the Testing lineup (band, country, genre, day, noteworthy). Use **Refresh** 
 
 1. **Add artist**.
 2. Type the **band name** and click **Discover**.
-3. If fields fill in automatically, **check that it’s the right band**.
-4. If several bands share that name, a window lists the Metal Archives, Bandcamp, and MusicBrainz matches with logo, city, country, and genre. Metal Archives is listed first, then Bandcamp, then MusicBrainz. Pick the booked band, or **None of the above** and fill the form yourself.
+3. If fields fill in automatically, **check that it’s the right band**. Discover writes the name with a capital letter at the start of each word, so `ABSOLUTE DARKNESS` becomes `Absolute Darkness`. Change the name afterward if the band uses a different spelling.
+4. If several bands share that name, a window lists the Metal Archives, Bandcamp, and MusicBrainz matches with logo, city, country, and genre. Metal Archives is listed first, then Bandcamp, then MusicBrainz. Pick the booked band, or **None of the above** and fill the form yourself. A spinner on a row means the logo is still being looked up. **No logo** appears only after that lookup finishes.
 5. If you get **no usable results**, ask the band for details or do public research and fill the form yourself.
-6. Review every field. You may **edit, replace, clear, or add** any detail whenever you think it needs fixing (name, links, country, genre, day, noteworthy, and so on). Discover is a starting point, not the final word.
+6. Review every field. You may **edit, replace, clear, or add** any detail whenever you think it needs fixing (name, links, country, genre, day, noteworthy, and so on). Discover is a starting point, not the final word. If you change the band name, click **Discover** again. The old Metal Archives and MusicBrainz links are cleared so the new name is looked up.
 7. Optional — at the **bottom** of the form, check **Add description** and write the band blurb (see [Descriptions while you add or edit a band](#descriptions-while-you-add-or-edit-a-band)).
-8. **Save to Testing**.
+8. **Save to Testing**. If that band name is already in the lineup, the save is blocked. Edit the existing artist instead of adding a second record with the same name.
 
 Saves are applied locally right away, then uploaded to Dropbox in the background. If sync is still running, the header badge may say **…still saving to Testing…** — wait for that to clear before you **Publish** (see [Do I need to Publish?](#do-i-need-to-publish)).
 
@@ -225,11 +225,11 @@ Always review the information before saving, particularly when multiple bands sh
 
 Use **Day** when you know which festival day a band is tied to and there is **no full schedule** for them yet (or for lineup-only festivals). Fans can filter by these values in the app.
 
-Choose from the same **Days** list you set under **Settings** (also used for Schedule Entry) — for example `Pre`, `Day 1`, `Day 2`, `Post`, or a date such as `11/13`. Leave blank if you do not know yet.
+Choose from the same **Days** list used for Schedule Entry — for example `Pre`, `Day 1`, `Day 2`, `Post`, or a date such as `11/13`. Leave blank if you do not know yet.
 
 If a band plays more than one day (for example pre-fest and the main festival), use **+** next to Day to add another choice. Duplicates are not allowed. The lineup stores multiple days as `Day 1;Day 2` (apps show them as `Day 1, Day 2`).
 
-If the Day menu is empty, add your approved Day labels in **Settings → Days**, save configuration, then return to Artists.
+If the Day menu is empty, or a Day Label or Date needs to change, click **Edit days** next to **Day**. That opens the same Day/Date editor as Schedule Entry. Each **Day Label** sits beside its Date. Add a Day, delete a Day, or change one Date so the other Dates stay consecutive. Click **Save**. The Day menu updates, and Settings keeps the same lists. You can also edit those lists in **Settings → Days and Dates**.
 
 **Tips**
 
@@ -388,11 +388,35 @@ Saves are applied locally right away, then uploaded to Dropbox in the background
 
 ### Shows and band events
 
-Pick a **Band Name** from the Testing lineup, then venue, **Day**, start/end (or length), and optional **Notes**. **Length** presets include **30**, 45, 60, and 90 minutes (shows must be at least 30 minutes unless you skip validation). **Date** fills from the Settings Days/Dates order and Date rollover when you pick Day or change start time — change it by hand if needed. The form remembers your last choices so you can enter several sets in a row. **Edit last entry** if you need a quick correction.
+Pick a **Band Name** from the Testing lineup, then venue, **Day**, start/end (or length), and optional **Notes**. **Length** presets include **30**, 45, 60, and 90 minutes (shows must be at least 30 minutes unless you skip validation). **Date** fills from the Days/Dates order and Date rollover when you pick Day or change start time — change it by hand if needed. The form remembers your last choices so you can enter several sets in a row. **Edit last entry** if you need a quick correction.
 
 If validation complains but you’re sure the times are right, you can skip the check when that option is shown.
 
 ![Schedule Entry]({{ '/assets/images/user-guide/schedule-entry.png' | relative_url }})
+
+### Add a location or Day while entering the schedule
+
+Stay on Schedule Entry when a menu is missing a value. Locations and Days are edited separately.
+
+**A stage or room is missing**
+
+1. Next to **Venue**, click **Edit locations**.
+2. Type the location name and click **Add**.
+3. Delete a location you no longer use.
+4. Click **Save**. The Venue menu updates, and Settings keeps the same list.
+
+**A Day is missing, or the Dates are wrong**
+
+1. Next to **Day** or **Date**, click **Edit days**.
+2. Each **Day Label** sits beside its Date. The last Date is the overnight date after the final Day.
+3. To add a Day, type the **Day Label**, then click **Add Day before** or **Add Day after**. The Date is filled in so the festival days stay in calendar order. If this is the first Day, also enter that Day’s Date as `M/D/YYYY`.
+4. If the Dates have the wrong year, change one Date. The other Dates move by the same amount so they stay consecutive.
+5. Delete a Day you no longer need. The Dates close up around it.
+6. Click **Save**. The Day and Date menus update, and Settings keeps the same lists.
+
+Already saved shows keep the location, Day, and Date they were stored with. Open those events and change them if a list change left an old value behind.
+
+You can still edit the same lists in **Settings**. Use Schedule Entry when you are already adding shows.
 
 ### Special Events and Unofficial Events
 
@@ -653,6 +677,10 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 | No Add / Edit / Delete                                      | Ask for **edit** share on those Dropbox files to your personal account, then **Refresh file access**.                                                                                                                                                                                                                        |
 | Dropbox says not connected                                  | Settings → **Connect Dropbox**. If it still fails, **Disconnect** then connect again. On Mac/Windows, complete sign-in in the browser tab.                                                                                                                                                                                   |
 | Discover didn’t find my band                                | Verify spelling. If several bands share the name, pick one in the window, or choose **None of the above** and enter the details yourself. |
+| Discover still shows a spinner where the logo should be     | Wait until the lookup finishes. **No logo** appears only after that. You can still pick the band and add a logo later. |
+| Can’t save a new artist                                     | That band name is already in the lineup. Open the existing artist and edit it. |
+| Venue menu is missing a stage                               | On Schedule Entry, click **Edit locations**, add the name, then **Save**. |
+| Day menu is missing a festival day, or the year is wrong | On Artists, next to **Day**, or on Schedule Entry, click **Edit days**. Add the **Day Label**, or change one Date so the rest of the Dates move with it. Then **Save**. |
 | No Schedule **Entry**                                       | You can view only — need schedule edit rights.                                                                                                                                                                                                                                                                               |
 | No **Publish**                                              | Need edit rights on at least Artists, Schedule, or Descriptions.                                                                                                                                                                                                                                                             |
 | **Nothing to publish** / green **Production is up to date** | Testing matches Production — make and save changes in Testing first, or wait for **…still saving…** to finish.                                                                                                                                                                                                               |

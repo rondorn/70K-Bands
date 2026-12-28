@@ -142,6 +142,25 @@ class LineupService {
 
   void dispose() => staging.dispose();
 
+  /// The lineup row whose band name matches [name], ignoring case.
+  ///
+  /// [exceptIndex] skips the row being edited so that artist can keep its
+  /// own name. Band name is the lineup key, so a second row with the same
+  /// name would replace the first on save.
+  static BandRow? bandNamed(
+    List<BandRow> bands,
+    String name, {
+    int? exceptIndex,
+  }) {
+    final key = name.trim().toLowerCase();
+    if (key.isEmpty) return null;
+    for (var i = 0; i < bands.length; i++) {
+      if (exceptIndex != null && i == exceptIndex) continue;
+      if (bands[i].name.toLowerCase() == key) return bands[i];
+    }
+    return null;
+  }
+
   static String toCsv(
     List<BandRow> bands, {
     bool useCityState = false,

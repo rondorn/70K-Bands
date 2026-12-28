@@ -173,6 +173,7 @@ The picture prefers a logo. Bandcamp's image is often album art.
 - If that one row already has a MusicBrainz id, `artist-mb.php` is tried first (`strArtistLogo`, then `strArtistClearart`). A miss falls through to the name search.
 - A pick from several same-name bands does not search TheAudioDB by name. The Bandcamp picture stays unless that row's MusicBrainz id already produced a logo on the card.
 - A MusicBrainz fill still asks TheAudioDB by id, then Cover Art Archive.
+- A chooser row waits for that TheAudioDB logo before it browses MusicBrainz for album art. A found logo skips the MusicBrainz browse.
 
 MusicBrainz does not hold the chooser when Metal Archives or Bandcamp already has several rows. It retries in the background: three tries, honoring `Retry-After`, otherwise 5 seconds and then 10. The search asks for 25 artists. A cancelled search is not sent. One clear band fills immediately and stops that poll.
 

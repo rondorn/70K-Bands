@@ -481,6 +481,7 @@ class _PortalScreenState extends State<PortalScreen> {
           }),
           dropboxConnected: widget.dropboxConnected,
           onConnectDropbox: widget.onConnectDropbox,
+          onWorkspaceChanged: widget.onWorkspaceChanged,
           onTestingDataChanged: widget.publishStatusService.notifyRecordSaved,
         );
       case AppSection.schedule:
