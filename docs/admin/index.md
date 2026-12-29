@@ -5,6 +5,8 @@ meta_description: Open Metal Fest Admin is how festival organizers and volunteer
 permalink: /admin/
 ---
 
+[Admin user guide]({{ '/admin/guide/' | relative_url }}) — full documentation for staff and volunteers.
+
 **Open Metal Fest Admin** is the app a festival's promoters use to keep the attendee apps up to date. Festival organizers and dedicated volunteers can manage their festival's information here.
 
 You edit the lineup, band descriptions, and the schedule here. When that work is ready, someone who is allowed to publish sends it out so attendees see it. You sign in with your own Dropbox account. There is no shared festival password.
@@ -15,7 +17,7 @@ When bands are added or removed, push notifications go out automatically to user
 
 Push notifications announcing a schedule release, and other festival news, can be sent to users from the Send Alerts section of the app.
 
-These screens are the admin app opened for Maryland Deathfest. The same app is used for the other festivals.
+Most of these screens are the admin app opened for Maryland Deathfest. The schedule entry shot is Redwood Metalfest. The same app is used for the other festivals.
 
 <div class="omf-shots omf-admin-shots">
   <figure>
