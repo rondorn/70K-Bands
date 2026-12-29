@@ -91,6 +91,44 @@ void main() {
     expect(saved?.dates, ['1/13/2027', '1/14/2027', '1/15/2027']);
   });
 
+  testWidgets('adds the missing overnight Date for an older Day/Date list', (
+    tester,
+  ) async {
+    ScheduleDaysEdit? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return TextButton(
+                onPressed: () async {
+                  saved = await showScheduleDaysDialog(
+                    context: context,
+                    days: const ['Day 1', 'Day 2'],
+                    dates: const ['1/13/2026', '1/14/2026'],
+                  );
+                },
+                child: const Text('open'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Overnight'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '1/15/2026'), findsOneWidget);
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(saved?.days, ['Day 1', 'Day 2']);
+    expect(saved?.dates, ['1/13/2026', '1/14/2026', '1/15/2026']);
+  });
+
   testWidgets('creates the first Day and Date from a blank list', (
     tester,
   ) async {

@@ -218,6 +218,10 @@ class _ScheduleSectionState extends State<ScheduleSection> {
             widget.workspace.emergencyLocalMode) {
       unawaited(_loadAttendeePrompt());
     }
+    if (oldWidget.workspace != widget.workspace) {
+      _day = DropdownOptions.pick(_day, _days);
+      _applyDateFromDayAndStart();
+    }
   }
 
   @override
@@ -275,8 +279,6 @@ class _ScheduleSectionState extends State<ScheduleSection> {
 
   List<String> get _venues =>
       DropdownOptions.withEmpty(widget.workspace.venues);
-
-  List<String> get _dates => DropdownOptions.withEmpty(widget.workspace.dates);
 
   List<String> get _days => DropdownOptions.withEmpty(widget.workspace.days);
 
@@ -502,7 +504,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     }
   }
 
-  /// Fill Date from ordered Days/Dates + rollover (Date stays manually editable).
+  /// Fill Date from ordered Days/Dates + rollover. Date is display-only.
   void _applyDateFromDayAndStart() {
     final resolved = DayDateAlignment.resolveDate(
       days: widget.workspace.days,
@@ -512,8 +514,9 @@ class _ScheduleSectionState extends State<ScheduleSection> {
       startMin: _startMin,
       rolloverTime: widget.workspace.dateRolloverTime,
     );
-    if (resolved == null) return;
-    _date = DropdownOptions.pick(resolved, _dates);
+    _date = (resolved == null || resolved.trim().isEmpty)
+        ? DropdownOptions.empty
+        : resolved;
   }
 
   Future<void> _editLocations() async {
@@ -544,10 +547,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
     if (!mounted) return;
     setState(() {
       _day = DropdownOptions.pick(_day, DropdownOptions.withEmpty(edited.days));
-      _date = DropdownOptions.pick(
-        _date,
-        DropdownOptions.withEmpty(edited.dates),
-      );
+      _applyDateFromDayAndStart();
       _message = 'Days saved to preferences.';
       _error = null;
     });
@@ -660,6 +660,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
       return;
     }
     final start = '$_startHour:$_startMin';
+    _applyDateFromDayAndStart();
     // End time is the real data point (length is only a convenience filler).
     final endHour = _endHour.trim();
     final endMin = _endMin.trim();
@@ -930,11 +931,11 @@ class _ScheduleSectionState extends State<ScheduleSection> {
       _type = DropdownOptions.pick(e.type, _types);
       _venue = DropdownOptions.pick(e.location, _venues);
       _day = DropdownOptions.pick(e.day, _days);
-      _date = DropdownOptions.pick(e.date, _dates);
       _startHour = DropdownOptions.pick(hour, _hourOptions);
       _startMin = DropdownOptions.pick(min, _minOptions);
       _endHour = DropdownOptions.pick(endHour, _hourOptions);
       _endMin = DropdownOptions.pick(endMin, _minOptions);
+      _applyDateFromDayAndStart();
       // Like the web modify form: leave length blank so stored end time wins.
       _length = DropdownOptions.empty;
       if (nonBand) {
@@ -2154,6 +2155,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
               requiredField: true,
               child: _dropdownWithEdit(
                 dropdown: PortalStringDropdown(
+                  key: const Key('schedule-entry-day'),
                   value: _day,
                   items: _days,
                   onChanged: _onDayChanged,
@@ -2164,24 +2166,27 @@ class _ScheduleSectionState extends State<ScheduleSection> {
             ),
             FormRow(
               label: 'Date',
-              requiredField: true,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _dropdownWithEdit(
-                    dropdown: PortalStringDropdown(
-                      value: _date,
-                      items: _dates,
-                      onChanged: (v) => setState(() => _date = v),
+                  InputDecorator(
+                    key: const Key('schedule-entry-date'),
+                    decoration: const InputDecoration(),
+                    child: Text(
+                      (_date ?? '').trim().isEmpty ? '—' : _date!.trim(),
+                      style: TextStyle(
+                        color: (_date ?? '').trim().isEmpty
+                            ? AppColors.muted
+                            : AppColors.heading,
+                        fontSize: 16,
+                      ),
                     ),
-                    editLabel: 'Edit days',
-                    onEdit: _editDays,
                   ),
                   const Padding(
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
-                      'Filled from Day + start time (Settings Days/Dates order '
-                      'and Date rollover). Change freely if needed.',
+                      'Shown from Day and start time. Change Day or start '
+                      'time to update it.',
                       style: TextStyle(color: AppColors.muted, fontSize: 12),
                     ),
                   ),
@@ -2195,6 +2200,7 @@ class _ScheduleSectionState extends State<ScheduleSection> {
                 children: [
                   Expanded(
                     child: PortalStringDropdown(
+                      key: const Key('schedule-entry-start-hour'),
                       value: _startHour,
                       items: _hourOptions,
                       onChanged: _onStartHourChanged,

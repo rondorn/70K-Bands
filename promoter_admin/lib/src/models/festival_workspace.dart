@@ -1,4 +1,5 @@
 import 'package:promoter_admin/src/models/emergency_local_paths.dart';
+import 'package:promoter_admin/src/services/day_date_alignment.dart';
 import 'package:promoter_admin/src/services/emergency_local_mode_support.dart';
 import 'package:promoter_admin/src/services/report_urls.dart';
 
@@ -287,6 +288,25 @@ class FestivalWorkspace {
   static bool _reportYearMismatch(String url, String eventYear) {
     final fileYear = ReportUrls.eventYearInReportUrl(url);
     return fileYear.isNotEmpty && fileYear != eventYear;
+  }
+
+  /// Append the overnight Date when an older config stored one Date per Day.
+  FestivalWorkspace withMissingOvernightDate() {
+    final next = DayDateAlignment.appendMissingOvernightDate(
+      days: days,
+      dates: dates,
+    );
+    if (next.length == dates.length) {
+      var same = true;
+      for (var i = 0; i < next.length; i++) {
+        if (next[i] != dates[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return this;
+    }
+    return copyWith(dates: next);
   }
 
   FestivalWorkspace copyWith({

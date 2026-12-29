@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:promoter_admin/src/models/festival_workspace.dart';
+import 'package:promoter_admin/src/services/day_date_alignment.dart';
 
 /// Portable festival admin configuration (share as a Dropbox link).
 ///
@@ -68,8 +69,7 @@ class FestivalSetupPackage {
       useCityStateField: workspace.useCityStateField,
       includesReports: includeReports,
       includesAlerts: includeAlerts,
-      reportsFolderUrl:
-          includeReports ? workspace.reportsFolderUrl.trim() : '',
+      reportsFolderUrl: includeReports ? workspace.reportsFolderUrl.trim() : '',
       alertFolderUrl: includeAlerts ? workspace.alertFolderUrl.trim() : '',
     );
   }
@@ -83,10 +83,14 @@ class FestivalSetupPackage {
       festivalLogoUrl: festivalLogoUrl.trim(),
       eventYear: eventYear.trim(),
       venues: List<String>.from(venues),
-      dates: List<String>.from(dates),
+      dates: DayDateAlignment.appendMissingOvernightDate(
+        days: days,
+        dates: dates,
+      ),
       days: List<String>.from(days),
-      dateRolloverTime:
-          dateRolloverTime.trim().isEmpty ? '8:00' : dateRolloverTime.trim(),
+      dateRolloverTime: dateRolloverTime.trim().isEmpty
+          ? '8:00'
+          : dateRolloverTime.trim(),
       eventTypes: List<String>.from(eventTypes),
       useCityStateField: useCityStateField,
       reportsFolderUrl: includesReports ? reportsFolderUrl.trim() : '',
@@ -95,24 +99,24 @@ class FestivalSetupPackage {
   }
 
   Map<String, Object?> toJson() => {
-        'format': formatId,
-        'version': version,
-        'festivalName': festivalName,
-        'testingPointerUrl': testingPointerUrl,
-        'productionPointerUrl': productionPointerUrl,
-        'festivalLogoUrl': festivalLogoUrl,
-        'eventYear': eventYear,
-        'venues': venues,
-        'dates': dates,
-        'days': days,
-        'dateRolloverTime': dateRolloverTime,
-        'eventTypes': eventTypes,
-        'useCityStateField': useCityStateField,
-        'includesReports': includesReports,
-        'includesAlerts': includesAlerts,
-        if (includesReports) 'reportsFolderUrl': reportsFolderUrl,
-        if (includesAlerts) 'alertFolderUrl': alertFolderUrl,
-      };
+    'format': formatId,
+    'version': version,
+    'festivalName': festivalName,
+    'testingPointerUrl': testingPointerUrl,
+    'productionPointerUrl': productionPointerUrl,
+    'festivalLogoUrl': festivalLogoUrl,
+    'eventYear': eventYear,
+    'venues': venues,
+    'dates': dates,
+    'days': days,
+    'dateRolloverTime': dateRolloverTime,
+    'eventTypes': eventTypes,
+    'useCityStateField': useCityStateField,
+    'includesReports': includesReports,
+    'includesAlerts': includesAlerts,
+    if (includesReports) 'reportsFolderUrl': reportsFolderUrl,
+    if (includesAlerts) 'alertFolderUrl': alertFolderUrl,
+  };
 
   String toPrettyJson() {
     const encoder = JsonEncoder.withIndent('  ');

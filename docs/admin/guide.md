@@ -147,11 +147,11 @@ Otherwise you’ll mainly use Settings once:
 - **Folder access** — (festival owners) invite collaborators by email to specific Dropbox folders (artists, schedule, descriptions, alerts, reports, or master pointer files).  
 - **Lineup options** — **Use city/state fields** for festivals that track local artist location.  
 - **Venues / Days / Dates / Date rollover / Event types** — lists Schedule Entry uses (filled from a setup import, or once by Load when empty). You can still edit these lists here. While adding an artist, **Edit days** next to **Day** is usually faster. While entering the schedule, **Edit locations** and **Edit days** on the entry form are usually faster. Saving those editors updates these Settings lists.  
-- **Days and Dates** — each **Day Label** sits beside its Date, same as **Edit days** on Artists and Schedule Entry. If the list is empty, enter the first Day Label and Date, then **Add Day**. After that, **Add Day before** or **Add Day after** fills the next Date for you. Changing a Date moves the other Dates so they stay consecutive. The last Date is the overnight date after the final Day. Then **Save configuration**. **Date rollover** is a picklist from **00:00** to **11:00**, one hour at a time (default **08:00**). Times before that cutoff still count as the previous festival day. Schedule Entry fills **Date** for you when you pick **Day** and start time; change Date by hand if needed.  
+- **Days and Dates** — each **Day Label** sits beside its Date, same as **Edit days** on Artists and Schedule Entry. If the list is empty, enter the first Day Label and Date, then **Add Day**. After that, **Add Day before** or **Add Day after** fills the next Date for you. Changing a Date moves the other Dates so they stay consecutive. The last Date is the overnight date after the final Day. Older lists that have one Date per Day get that overnight Date added automatically. Then **Save configuration**. **Date rollover** is a picklist from **00:00** to **11:00**, one hour at a time (default **08:00**). Times before that cutoff still count as the previous festival day. On Schedule Entry, **Date** is shown from **Day** and start time; you pick **Day**, and Date follows.  
 - **Load festival data** — pull Testing/Production file URLs and fill empty Venues / Days / Dates / Event types from Production. Existing lists are kept (not overwritten).  
 - **Save configuration** — saves your local settings. The button stays dim until something changed; a reminder appears when you have unsaved edits. Changing Venues / Days / Dates / Event types refreshes Schedule Entry menus.  
 - **Publish to Production…** — shortcut to the Publish screen (same as CONFIG → **Publish**).  
-- **Local File Mode** *(Mac/Windows only; almost never needed)* — small button on the right of the button row. Skips Dropbox and uses files on this computer instead. **Most festivals ignore this.** Full details: [Appendix: Local File Mode](#appendix-local-file-mode-most-users-can-skip).  
+- **Local File Mode** *(Mac/Windows only; almost never needed)* — small button on the right of the button row. Skips Dropbox and uses files on this computer instead. Publishing stays outside the app. **Most festivals ignore this.** Full details: [Appendix: Local File Mode](#appendix-local-file-mode-most-users-can-skip).  
 - **App version** — small text under the buttons (for example `Open Metal Fest Admin · Version 1.0.6 (3)`). Use it to confirm you’re on the build your festival contact asked for.
 
 ### Connecting Dropbox
@@ -388,7 +388,7 @@ Saves are applied locally right away, then uploaded to Dropbox in the background
 
 ### Shows and band events
 
-Pick a **Band Name** from the Testing lineup, then venue, **Day**, start/end (or length), and optional **Notes**. **Length** presets include **30**, 45, 60, and 90 minutes (shows must be at least 30 minutes unless you skip validation). **Date** fills from the Days/Dates order and Date rollover when you pick Day or change start time — change it by hand if needed. The form remembers your last choices so you can enter several sets in a row. **Edit last entry** if you need a quick correction.
+Pick a **Band Name** from the Testing lineup, then venue, **Day**, start/end (or length), and optional **Notes**. **Length** presets include **30**, 45, 60, and 90 minutes (shows must be at least 30 minutes unless you skip validation). **Date** is shown from the Days/Dates order and Date rollover when you pick **Day** or change start time. Pick **Day**; Date follows. The form remembers your last choices so you can enter several sets in a row. **Edit last entry** if you need a quick correction.
 
 If validation complains but you’re sure the times are right, you can skip the check when that option is shown.
 
@@ -407,14 +407,14 @@ Stay on Schedule Entry when a menu is missing a value. Locations and Days are ed
 
 **A Day is missing, or the Dates are wrong**
 
-1. Next to **Day** or **Date**, click **Edit days**.
+1. Next to **Day**, click **Edit days**.
 2. Each **Day Label** sits beside its Date. The last Date is the overnight date after the final Day.
 3. To add a Day, type the **Day Label**, then click **Add Day before** or **Add Day after**. The Date is filled in so the festival days stay in calendar order. If this is the first Day, also enter that Day’s Date as `M/D/YYYY`.
 4. If the Dates have the wrong year, change one Date. The other Dates move by the same amount so they stay consecutive.
 5. Delete a Day you no longer need. The Dates close up around it.
-6. Click **Save**. The Day and Date menus update, and Settings keeps the same lists.
+6. Click **Save**. The Day menu updates, Date follows the Day you pick, and Settings keeps the same lists.
 
-Already saved shows keep the location, Day, and Date they were stored with. Open those events and change them if a list change left an old value behind.
+Already saved shows keep the location and Day they were stored with. Open an event and pick the right **Day** if a list change left an old value behind. Date updates from that Day and the start time.
 
 You can still edit the same lists in **Settings**. Use Schedule Entry when you are already adding shows.
 
@@ -680,7 +680,7 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 | Discover still shows a spinner where the logo should be     | Wait until the lookup finishes. **No logo** appears only after that. You can still pick the band and add a logo later. |
 | Can’t save a new artist                                     | That band name is already in the lineup. Open the existing artist and edit it. |
 | Venue menu is missing a stage                               | On Schedule Entry, click **Edit locations**, add the name, then **Save**. |
-| Day menu is missing a festival day, or the year is wrong | On Artists, next to **Day**, or on Schedule Entry, click **Edit days**. Add the **Day Label**, or change one Date so the rest of the Dates move with it. Then **Save**. |
+| Day menu is missing a festival day, or the year is wrong | On Artists, next to **Day**, or on Schedule Entry, click **Edit days**. Add the **Day Label**, or change one Date so the rest of the Dates move with it. Then **Save**. On Schedule Entry, pick **Day**; Date follows. |
 | No Schedule **Entry**                                       | You can view only — need schedule edit rights.                                                                                                                                                                                                                                                                               |
 | No **Publish**                                              | Need edit rights on at least Artists, Schedule, or Descriptions.                                                                                                                                                                                                                                                             |
 | **Nothing to publish** / green **Production is up to date** | Testing matches Production — make and save changes in Testing first, or wait for **…still saving…** to finish.                                                                                                                                                                                                               |
@@ -768,7 +768,7 @@ Someone must still make those files available at **public URLs** so the festival
 - A web server  
 - Another hosting solution  
 
-The Admin app is intentionally independent of the publishing method.
+The Admin app in Local File Mode is intentionally independent of the publishing method.
 
 ---
 

@@ -404,11 +404,23 @@ class DayDateAlignment {
     final t = normalizeDates(dates);
     if (d.isEmpty || t.isEmpty) return t;
     if (t.length == d.length + 1) return t;
-    if (t.length == d.length) {
-      final last = parseDate(t.last);
-      if (last == null) return t;
-      return [...t, formatDate(last.add(const Duration(days: 1)))];
+    return appendMissingOvernightDate(days: d, dates: t);
+  }
+
+  /// Older configs stored one Date per Day. Append the overnight Date when
+  /// the lists have the same count and the Dates are consecutive.
+  static List<String> appendMissingOvernightDate({
+    required List<String> days,
+    required List<String> dates,
+  }) {
+    final d = meaningful(days);
+    final t = meaningful(dates);
+    if (d.isEmpty || t.length != d.length) return [...dates];
+    if (t.any((s) => parseDate(s) == null) || !datesAreConsecutive(t)) {
+      return [...dates];
     }
-    return t;
+    final last = parseDate(t.last);
+    if (last == null) return [...dates];
+    return [...t, formatDate(_addDays(last, 1))];
   }
 }

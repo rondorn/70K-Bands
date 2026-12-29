@@ -21,7 +21,9 @@ class FestivalRegistry {
       return festivals[activeFestivalId]!;
     }
     if (festivals.isNotEmpty) return festivals.values.first;
-    return FestivalWorkspace(id: activeFestivalId.isEmpty ? 'festival-1' : activeFestivalId);
+    return FestivalWorkspace(
+      id: activeFestivalId.isEmpty ? 'festival-1' : activeFestivalId,
+    );
   }
 
   /// True when no festival has a name + testing pointer yet (fresh install).
@@ -29,17 +31,20 @@ class FestivalRegistry {
       festivals.isEmpty || festivals.values.every((f) => !f.isConfigured);
 
   List<({String id, String name})> get choices {
-    final items = festivals.entries
-        .map(
-          (e) => (
-            id: e.key,
-            name: e.value.festivalName.trim().isEmpty
-                ? e.key
-                : e.value.festivalName.trim(),
-          ),
-        )
-        .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final items =
+        festivals.entries
+            .map(
+              (e) => (
+                id: e.key,
+                name: e.value.festivalName.trim().isEmpty
+                    ? e.key
+                    : e.value.festivalName.trim(),
+              ),
+            )
+            .toList()
+          ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
     return items;
   }
 
@@ -59,11 +64,27 @@ class FestivalRegistry {
       ..[id] = workspace.copyWith(id: id);
     return FestivalRegistry(activeFestivalId: id, festivals: updated);
   }
+
+  /// Repair older configs that stored one Date per Day.
+  FestivalRegistry withMissingOvernightDates() {
+    var changed = false;
+    final updated = <String, FestivalWorkspace>{};
+    for (final e in festivals.entries) {
+      final next = e.value.withMissingOvernightDate();
+      if (!identical(next, e.value)) changed = true;
+      updated[e.key] = next;
+    }
+    if (!changed) return this;
+    return FestivalRegistry(
+      activeFestivalId: activeFestivalId,
+      festivals: updated,
+    );
+  }
 }
 
 class WorkspaceStore {
   WorkspaceStore({ConfigDocumentStore? documents})
-      : _documents = documents ?? const ConfigDocumentStore();
+    : _documents = documents ?? const ConfigDocumentStore();
 
   final ConfigDocumentStore _documents;
 
@@ -91,7 +112,9 @@ class WorkspaceStore {
     );
     if (raw != null && raw.trim().isNotEmpty) {
       try {
-        return _fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        return _repairOvernightDates(
+          _fromJson(jsonDecode(raw) as Map<String, dynamic>),
+        );
       } catch (_) {
         // Fall through.
       }
@@ -99,8 +122,7 @@ class WorkspaceStore {
 
     final migrated = await _migrateFromSharedPreferences();
     if (migrated != null) {
-      await saveRegistry(migrated);
-      return migrated;
+      return _repairOvernightDates(migrated);
     }
 
     final blank = FestivalWorkspace(id: 'festival-1');
@@ -150,8 +172,8 @@ class WorkspaceStore {
     final resolvedName = name.trim().isNotEmpty
         ? name.trim()
         : (seed?.festivalName.trim().isNotEmpty == true
-            ? seed!.festivalName.trim()
-            : 'New Festival');
+              ? seed!.festivalName.trim()
+              : 'New Festival');
     final workspace = (seed ?? const FestivalWorkspace()).copyWith(
       id: id,
       festivalName: resolvedName,
@@ -176,9 +198,22 @@ class WorkspaceStore {
     final active = registry.activeFestivalId == festivalId
         ? festivals.keys.first
         : registry.activeFestivalId;
-    final next = FestivalRegistry(activeFestivalId: active, festivals: festivals);
+    final next = FestivalRegistry(
+      activeFestivalId: active,
+      festivals: festivals,
+    );
     await saveRegistry(next);
     return next;
+  }
+
+  Future<FestivalRegistry> _repairOvernightDates(
+    FestivalRegistry registry,
+  ) async {
+    final repaired = registry.withMissingOvernightDates();
+    if (!identical(repaired, registry)) {
+      await saveRegistry(repaired);
+    }
+    return repaired;
   }
 
   Future<FestivalRegistry?> _migrateFromSharedPreferences() async {
@@ -199,8 +234,9 @@ class WorkspaceStore {
       }
       final hasLegacy = legacy.values.any((v) => v.trim().isNotEmpty);
       if (hasLegacy) {
-        final workspace =
-            FestivalWorkspace.fromPrefs(legacy).copyWith(id: 'festival-1');
+        final workspace = FestivalWorkspace.fromPrefs(
+          legacy,
+        ).copyWith(id: 'festival-1');
         return FestivalRegistry(
           activeFestivalId: 'festival-1',
           festivals: {'festival-1': workspace},

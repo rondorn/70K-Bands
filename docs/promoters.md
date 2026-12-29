@@ -81,7 +81,7 @@ To add an artist, enter the name and choose **Discover**. The admin app looks th
 
 Metal Archives is the primary source and is usually the most complete. Bandcamp is second and helps with newer and underground bands that may not yet be listed there. MusicBrainz is third. The search finds the band; the chosen match then writes the artist details. If that listing is missing a detail, the field stays blank. Discover tries to use a band logo rather than album artwork. Review the result before saving, especially when several bands share the name. The same band name cannot be saved twice.
 
-When you add an artist or enter the schedule, a missing festival day can be added from that form with **Edit days**. Each Day Label sits beside its Date, and a Date change moves the other Dates so they stay in calendar order. On the schedule form, **Edit locations** updates the Venue menu. Those lists are saved with the festival settings.
+When you add an artist or enter the schedule, a missing festival day can be added from that form with **Edit days**. Each Day Label sits beside its Date, and a Date change moves the other Dates so they stay in calendar order. On the schedule form, pick **Day**; **Date** is shown from that Day and the start time. **Edit locations** updates the Venue menu. Those lists are saved with the festival settings.
 
 ## How the Project Works
 

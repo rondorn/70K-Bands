@@ -35,7 +35,7 @@ These screens are the admin app opened for Maryland Deathfest. The same app is u
     <figcaption>Choose the right band</figcaption>
   </figure>
   <figure>
-    <img src="{{ '/assets/images/admin/schedule.png' | relative_url }}" alt="The schedule entry form for a show, with day, date, and times">
+    <img src="{{ '/assets/images/admin/schedule.png' | relative_url }}" alt="The schedule entry form for a show, with Day chosen and Date shown from that Day">
     <figcaption>Schedule entry</figcaption>
   </figure>
   <figure>

@@ -89,6 +89,11 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
 
   Future<void> _bootstrap() async {
     var registry = await _store.loadRegistry();
+    final repaired = registry.withMissingOvernightDates();
+    if (!identical(repaired, registry)) {
+      registry = repaired;
+      await _store.saveRegistry(registry);
+    }
     var active = registry.active;
     if (!active.usesEmergencyLocalMode &&
         active.testingPointerUrl.isNotEmpty &&

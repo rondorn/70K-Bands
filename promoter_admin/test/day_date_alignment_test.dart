@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:promoter_admin/src/models/festival_workspace.dart';
 import 'package:promoter_admin/src/services/day_date_alignment.dart';
 import 'package:promoter_admin/src/services/schedule_service.dart';
 
@@ -178,6 +179,45 @@ Dirt,Blue Grape Music Stage,06/05/2026,Day 1,14:10,14:35,Show, , ,
         dates: ['1/13/2027', '1/14/2027'],
       );
       expect(dates, ['1/13/2027', '1/14/2027', '1/15/2027']);
+    });
+
+    test('leaves already aligned lists unchanged', () {
+      final dates = DayDateAlignment.appendMissingOvernightDate(
+        days: ['Day 1', 'Day 2'],
+        dates: ['1/13/2027', '1/14/2027', '1/15/2027'],
+      );
+      expect(dates, ['1/13/2027', '1/14/2027', '1/15/2027']);
+    });
+
+    test('does not invent a date when stored dates are not consecutive', () {
+      final dates = DayDateAlignment.appendMissingOvernightDate(
+        days: ['Day 1', 'Day 2'],
+        dates: ['1/13/2027', '1/15/2027'],
+      );
+      expect(dates, ['1/13/2027', '1/15/2027']);
+    });
+
+    test('older configs with one Date per Day get the overnight Date', () {
+      const stored = FestivalWorkspace(
+        days: ['Pre', 'Day 1', 'Day 2', 'Day 3', 'Day 4'],
+        dates: [
+          '1/13/2026',
+          '1/14/2026',
+          '1/15/2026',
+          '1/16/2026',
+          '1/17/2026',
+        ],
+      );
+      final repaired = stored.withMissingOvernightDate();
+      expect(repaired.days, hasLength(5));
+      expect(repaired.dates, [
+        '1/13/2026',
+        '1/14/2026',
+        '1/15/2026',
+        '1/16/2026',
+        '1/17/2026',
+        '1/18/2026',
+      ]);
     });
   });
 

@@ -227,7 +227,10 @@ class ScheduleDaysEditorState extends State<ScheduleDaysEditor> {
       return null;
     }
     final days = DayDateAlignment.normalizeDays(_currentDays());
-    final dates = DayDateAlignment.normalizeDates(_currentDates());
+    final dates = DayDateAlignment.appendMissingOvernightDate(
+      days: days,
+      dates: DayDateAlignment.normalizeDates(_currentDates()),
+    );
     final dayKeys = {for (final day in days) day.toLowerCase()};
     if (days.length != _dayFields.length || dayKeys.length != days.length) {
       setState(() => _error = 'Each Day needs a unique Day Label.');
@@ -243,7 +246,10 @@ class ScheduleDaysEditorState extends State<ScheduleDaysEditor> {
 
   void _load(List<String> days, List<String> dates) {
     _days = DayDateAlignment.normalizeDays(days);
-    _dates = DayDateAlignment.meaningful(dates);
+    _dates = DayDateAlignment.appendMissingOvernightDate(
+      days: _days,
+      dates: DayDateAlignment.meaningful(dates),
+    );
     _syncPairFields();
   }
 

@@ -514,9 +514,14 @@ class _SettingsSectionState extends State<SettingsSection> {
             'Days and Dates could not be saved.',
       );
     }
-    final draft = collected == null
-        ? _draft()
-        : _draft().copyWith(days: collected.days, dates: collected.dates);
+    final draft =
+        (collected == null
+                ? _draft()
+                : _draft().copyWith(
+                    days: collected.days,
+                    dates: collected.dates,
+                  ))
+            .withMissingOvernightDate();
     _syncNormalizedDayDateFields(draft);
 
     final errors = DayDateAlignment.validateLists(
