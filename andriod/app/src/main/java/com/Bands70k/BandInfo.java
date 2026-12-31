@@ -40,7 +40,7 @@ public class BandInfo {
     //private ArrayList<String> bandNames = new ArrayList<String>();
     private static String selectedBand;
 
-    public static Map<String, scheduleTimeTracker> scheduleRecords;
+    public static volatile Map<String, scheduleTimeTracker> scheduleRecords;
 
     /**
      * Returns true if the schedule contains any Unofficial Event or Cruiser Organized events.

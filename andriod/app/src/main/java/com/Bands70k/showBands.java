@@ -938,7 +938,9 @@ public class showBands extends Activity implements MediaPlayer.OnPreparedListene
                             return;
                         }
 
-                        staticVariables.downloadCoreCsvFiles();
+                        if (staticVariables.downloadCoreCsvFiles()) {
+                            scheduleAlertHandler.rebuildLocalAlerts("pull-to-refresh-schedule-changed");
+                        }
                     } finally {
                         staticVariables.loadingBands = false;
                         SynchronizationManager.signalBandLoadingComplete();

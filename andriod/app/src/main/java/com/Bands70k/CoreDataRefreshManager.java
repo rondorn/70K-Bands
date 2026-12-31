@@ -54,7 +54,10 @@ public final class CoreDataRefreshManager {
                     return;
                 }
 
-                staticVariables.downloadCoreCsvFiles();
+                // The "true-wake" alert rebuild runs before this download finishes.
+                if (staticVariables.downloadCoreCsvFiles()) {
+                    scheduleAlertHandler.rebuildLocalAlerts("wake-schedule-changed");
+                }
 
                 Log.d(TAG, "Core refresh completed");
             } catch (Exception e) {

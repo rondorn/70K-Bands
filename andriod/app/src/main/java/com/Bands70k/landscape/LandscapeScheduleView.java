@@ -707,6 +707,27 @@ public class LandscapeScheduleView extends LinearLayout {
         loadScheduleData(null);
     }
 
+    /** Rebuilds the calendar from newly downloaded events, staying on the current day when it still exists. */
+    public void reloadAfterScheduleDownload() {
+        if (staticVariables.attendedHandler != null) {
+            attendedHandle = staticVariables.attendedHandler;
+        }
+        // An empty result here comes from the new schedule, so don't offer to revert an earlier filter.
+        previousFilterState = null;
+        Map<String, scheduleTimeTracker> records = BandInfo.scheduleRecords;
+        if (records == null || records.isEmpty()) {
+            // loadScheduleData would leave the old days on screen.
+            days = new ArrayList<>();
+            currentDayIndex = 0;
+            lastDisplayedDayIndex = -1;
+            combinedEventsMap.clear();
+            unfilteredEventCountsPerDay.clear();
+            updateDisplay();
+            return;
+        }
+        loadScheduleData(getCurrentDay());
+    }
+
     /**
      * Re-read Must/Might/Wont + attendance from stores and rebuild the visible day.
      * Prefer this when returning from band details — cheaper than a full CSV reload,

@@ -115,14 +115,22 @@ public class LandscapeScheduleActivity extends Activity {
         refreshScheduleReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
-                if (scheduleView != null && ACTION_REFRESH_LANDSCAPE_SCHEDULE.equals(intent.getAction())) {
+                if (scheduleView != null && com.Bands70k.scheduleInfo.ACTION_SCHEDULE_DATA_CHANGED.equals(intent.getAction())) {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    Log.d(TAG, "ScheduleDataChanged received - reloading calendar events");
+                    scheduleView.reloadAfterScheduleDownload();
+                } else if (scheduleView != null && ACTION_REFRESH_LANDSCAPE_SCHEDULE.equals(intent.getAction())) {
                     Log.d(TAG, "RefreshLandscapeSchedule received - refreshing priority/attendance");
                     // Prefer icon refresh (keeps day); full reload only when membership may change.
                     scheduleView.refreshPriorityAndAttendanceIcons();
                 }
             }
         };
-        LocalBroadcastManager.getInstance(this).registerReceiver(refreshScheduleReceiver, new IntentFilter(ACTION_REFRESH_LANDSCAPE_SCHEDULE));
+        IntentFilter refreshFilter = new IntentFilter(ACTION_REFRESH_LANDSCAPE_SCHEDULE);
+        refreshFilter.addAction(com.Bands70k.scheduleInfo.ACTION_SCHEDULE_DATA_CHANGED);
+        LocalBroadcastManager.getInstance(this).registerReceiver(refreshScheduleReceiver, refreshFilter);
         // Theme A (full display): no insets → no padding, full screen.
         // Theme B (nav/status bar present): insets > 0 → translucent bar + padding so content doesn't sit under bar.
         ViewCompat.setOnApplyWindowInsetsListener(scheduleView, (v, windowInsets) -> {

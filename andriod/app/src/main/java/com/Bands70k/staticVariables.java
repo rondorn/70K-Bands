@@ -1598,12 +1598,17 @@ public class staticVariables {
      *
      * Uses dedicated threads (not ThreadManager) so waiting here cannot deadlock
      * the shared network/general executor pools.
+     *
+     * The downloaded schedule replaces {@link BandInfo#scheduleRecords} before this returns,
+     * so callers can redraw from memory.
+     *
+     * @return true when the in-memory schedule events changed
      */
-    public static void downloadCoreCsvFiles() {
+    public static boolean downloadCoreCsvFiles() {
         boolean isMainThread = Looper.myLooper() == Looper.getMainLooper();
         if (isMainThread) {
             Log.w("CORE_CSV", "downloadCoreCsvFiles called on UI thread — skipping network downloads");
-            return;
+            return false;
         }
 
         Log.d("CORE_CSV", "Starting parallel core CSV download pipeline");
@@ -1619,6 +1624,8 @@ public class staticVariables {
         final String resolvedScheduleUrl = scheduleUrl;
 
         final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(3);
+        final java.util.concurrent.atomic.AtomicReference<Map<String, scheduleTimeTracker>> downloadedSchedule =
+                new java.util.concurrent.atomic.AtomicReference<>();
 
         new Thread(() -> {
             try {
@@ -1636,7 +1643,7 @@ public class staticVariables {
             try {
                 if (resolvedScheduleUrl != null && !resolvedScheduleUrl.trim().isEmpty()) {
                     Log.d("CORE_CSV", "Parallel thread: downloading schedule");
-                    new scheduleInfo().DownloadScheduleFile(resolvedScheduleUrl);
+                    downloadedSchedule.set(new scheduleInfo().DownloadScheduleFile(resolvedScheduleUrl));
                     Log.d("CORE_CSV", "Parallel thread: schedule complete");
                 } else {
                     Log.w("CORE_CSV", "Schedule URL empty — skipping schedule download");
@@ -1670,10 +1677,31 @@ public class staticVariables {
         }
 
         Log.d("CORE_CSV", "Parallel core CSV download pipeline complete");
+
+        boolean scheduleChanged = false;
+        Map<String, scheduleTimeTracker> schedule = downloadedSchedule.get();
+        if (schedule != null) {
+            scheduleChanged = scheduleInfo.applyDownloadedSchedule(schedule, FileHandler70k.schedule);
+        }
+
         try {
             CombinedImageListHandler.getInstance().forceRebuildFromBandData(new BandInfo());
         } catch (Exception e) {
             Log.w("CORE_CSV", "Combined image list rebuild after CSV download failed: " + e.getMessage());
         }
+
+        if (scheduleChanged) {
+            // Reaches an open calendar even while band details cover it.
+            try {
+                Context appContext = Bands70k.getAppContext();
+                if (appContext != null) {
+                    androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(appContext)
+                            .sendBroadcast(new android.content.Intent(scheduleInfo.ACTION_SCHEDULE_DATA_CHANGED));
+                }
+            } catch (Exception e) {
+                Log.w("CORE_CSV", "Schedule change broadcast failed: " + e.getMessage());
+            }
+        }
+        return scheduleChanged;
     }
 }

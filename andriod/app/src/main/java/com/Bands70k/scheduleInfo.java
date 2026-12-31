@@ -303,6 +303,51 @@ public class scheduleInfo {
         return bandSchedule;
     }
 
+    /** Local broadcast sent after a download replaces {@link BandInfo#scheduleRecords} with different events. */
+    public static final String ACTION_SCHEDULE_DATA_CHANGED = "ScheduleDataChanged";
+
+    private static final Object APPLY_LOCK = new Object();
+
+    /**
+     * Makes a downloaded schedule the one the list, calendar, and alerts read.
+     * Keeps the current in-memory schedule when the schedule file is missing or empty.
+     *
+     * @return true when the in-memory events changed
+     */
+    static boolean applyDownloadedSchedule(Map<String, scheduleTimeTracker> downloaded, File scheduleFile) {
+        if (downloaded == null || scheduleFile == null || !scheduleFile.exists() || scheduleFile.length() == 0) {
+            Log.w("ScheduleInfo", "No usable schedule file after download — keeping in-memory schedule");
+            return false;
+        }
+        synchronized (APPLY_LOCK) {
+            Map<String, scheduleTimeTracker> previous = BandInfo.scheduleRecords;
+            boolean changed = !scheduleFingerprint(previous).equals(scheduleFingerprint(downloaded));
+            BandInfo.scheduleRecords = downloaded;
+            // Parse invalidates this before the swap; drop anything rebuilt from the old map since.
+            showsAttended.invalidateAttendanceCollisionCache();
+            Log.i("ScheduleInfo", "Applied downloaded schedule: " + countEvents(downloaded)
+                    + " events, changed=" + changed);
+            return changed;
+        }
+    }
+
+    /** Compares raw CSV values; unparsed times default to "now" and would differ on every parse. */
+    private static Set<List<String>> scheduleFingerprint(Map<String, scheduleTimeTracker> schedule) {
+        Set<List<String>> events = new HashSet<>();
+        if (schedule == null) return events;
+        for (Map.Entry<String, scheduleTimeTracker> bandEntry : schedule.entrySet()) {
+            scheduleTimeTracker tracker = bandEntry.getValue();
+            if (tracker == null || tracker.scheduleByTime == null) continue;
+            for (scheduleHandler h : tracker.scheduleByTime.values()) {
+                if (h == null) continue;
+                events.add(java.util.Arrays.asList(bandEntry.getKey(), h.getShowLocation(), h.getShowDay(),
+                        h.getShowType(), h.getShowDate(), h.getStartTimeString(), h.getEndTimeString(),
+                        h.getShowNotes()));
+            }
+        }
+        return events;
+    }
+
     /** Total number of events in the schedule. Used to trigger AI wizard when 30+ for current year. */
     public static int countEvents(Map<String, scheduleTimeTracker> schedule) {
         if (schedule == null) return 0;

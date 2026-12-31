@@ -13,7 +13,6 @@ import java.util.concurrent.Future;
 import android.os.Build;
 import android.os.SystemClock;
 
-import androidx.core.app.AlarmManagerCompat;
 import android.util.Log;
 
 import java.io.FileInputStream;
@@ -159,6 +158,9 @@ public class scheduleAlertHandler {
 
         Map<Integer, String> previousAlarms = loadAlarmStringStorage();
         Map<Integer, String> nextAlarms = new HashMap<Integer, String>();
+        Map<String, Integer> idsByAlertKey = LocalAlertAlarmIds.invert(previousAlarms);
+        int[] nextAlarmId = new int[]{LocalAlertAlarmIds.nextId(previousAlarms)};
+        alarmStorageStringHash.clear();
         staticVariables.alertMessages.clear();
         loadDefaultAlertData();
 
@@ -230,7 +232,8 @@ public class scheduleAlertHandler {
             }
 
             if (delay > 0) {
-                sendLocalAlert(alertMessage, delay, candidate.alertKey);
+                int alarmId = LocalAlertAlarmIds.allocate(candidate.alertKey, idsByAlertKey, nextAlarmId);
+                sendLocalAlert(alertMessage, delay, candidate.alertKey, alarmId);
             } else {
                 Log.d("SchedNotications", bandName + " delay is too long or short " + String.valueOf(delay));
             }
@@ -238,7 +241,7 @@ public class scheduleAlertHandler {
 
         nextAlarms.putAll(alarmStorageStringHash);
         saveAlarmStrings(nextAlarms);
-        cancelAlarms(previousAlarms);
+        cancelAlarms(LocalAlertAlarmIds.staleAlarms(previousAlarms, nextAlarms));
     }
 
     private static final class PendingAlertCandidate {
@@ -300,7 +303,11 @@ public class scheduleAlertHandler {
                 notificationIntent.putExtra(NotificationPublisher.NOTIFICATION, tempNotification);
                 notificationIntent.putExtra("messageText", context.getString(R.string.app_name));
                 notificationIntent.setAction(alertKey);
-                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, id, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
+                PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                        context,
+                        id,
+                        notificationIntent,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 Log.d("clearLocalAlerts", "Clearing alert " + id.toString());
                 clearAlarm.cancel(pendingIntent);
             }
@@ -314,20 +321,19 @@ public class scheduleAlertHandler {
      * @param alertMessage The message to display.
      * @param delay The delay in seconds before the alert is shown.
      */
-    public void sendLocalAlert(String alertMessage, int delay, String alertKey){
+    public void sendLocalAlert(String alertMessage, int delay, String alertKey, int alarmId){
 
         // De-duplicate by unique event key, not user-facing message text.
         if (staticVariables.alertMessages.contains(alertKey) == false) {
 
             //delay = delay + 60;
             staticVariables.alertMessages.add(alertKey);
-            staticVariables.alertTracker = staticVariables.alertTracker + 1;
             int delayInMilliSeconds = delay * 1000;
 
-            Log.e("SendLocalAlert", "alertMessage = " + alertMessage + " delay = " + delay + " alertTracker = " + staticVariables.alertTracker + " alertKey=" + alertKey);
+            Log.e("SendLocalAlert", "alertMessage = " + alertMessage + " delay = " + delay + " alarmId = " + alarmId + " alertKey=" + alertKey);
 
             Notification notifyMessage = this.getNotification(alertMessage);
-            this.scheduleNotification(notifyMessage, delayInMilliSeconds, staticVariables.alertTracker, alertMessage, alertKey);
+            this.scheduleNotification(notifyMessage, delayInMilliSeconds, alarmId, alertMessage, alertKey);
         }
     }
 
@@ -348,30 +354,37 @@ public class scheduleAlertHandler {
             notificationIntent.setAction(alertKey);
 
 
-            PendingIntent pendingIntent = PendingIntent.getBroadcast(context, unuiqueID, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
-
-            long futureInMillis = SystemClock.elapsedRealtime() + delay;
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    unuiqueID,
+                    notificationIntent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
             AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            long triggerAtRtc = System.currentTimeMillis() + delay;
+            boolean canExact = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                canExact = alarmManager.canScheduleExactAlarms();
+            }
 
-
-            int ALARM_TYPE = AlarmManager.ELAPSED_REALTIME_WAKEUP;
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-
-                if (alarmManager.canScheduleExactAlarms()) {
-                    Log.d("SendLocalAlert", "Using setExactAndAllowWhileIdle with delay of " + String.valueOf(futureInMillis));
-                    alarmManager.setExactAndAllowWhileIdle(ALARM_TYPE, futureInMillis, pendingIntent);
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                if (alarmManager.canScheduleExactAlarms()) {
-                    Log.d("SendLocalAlert", "Using AlarmManagerCompat.setExact with delay of " + String.valueOf(futureInMillis));
-                    AlarmManagerCompat.setExact(alarmManager, ALARM_TYPE, futureInMillis, pendingIntent);
-                }
-
+            if (canExact) {
+                Intent showApp = new Intent(context, showBands.class);
+                PendingIntent showIntent = PendingIntent.getActivity(
+                        context,
+                        unuiqueID,
+                        showApp,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                AlarmManager.AlarmClockInfo alarmClockInfo =
+                        new AlarmManager.AlarmClockInfo(triggerAtRtc, showIntent);
+                Log.d("SendLocalAlert", "Using setAlarmClock at " + String.valueOf(triggerAtRtc));
+                alarmManager.setAlarmClock(alarmClockInfo, pendingIntent);
             } else {
-                Log.d("SendLocalAlert", "Using AlarmManagerCompat.set with delay of " + String.valueOf(futureInMillis));
-                alarmManager.set(ALARM_TYPE, futureInMillis, pendingIntent);
+                long futureInMillis = SystemClock.elapsedRealtime() + delay;
+                Log.w("SendLocalAlert", "Exact alarms unavailable; using setAndAllowWhileIdle at " + String.valueOf(futureInMillis));
+                alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                        futureInMillis,
+                        pendingIntent);
             }
 
             alarmStorageStringHash.put(unuiqueID, alertKey);
