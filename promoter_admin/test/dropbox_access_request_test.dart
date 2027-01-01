@@ -131,8 +131,14 @@ void main() {
     );
     expect(uri.scheme, 'mailto');
     expect(uri.path, 'owner@example.com');
-    expect(uri.queryParameters['subject'], 'Dropbox write access request for 70K');
-    expect(uri.queryParameters['body'], contains('dbid:helper123'));
+    expect(uri.query, contains('subject=Dropbox%20write%20access%20request%20for%2070K'));
+    expect(uri.query, contains('dbid%3Ahelper123'));
+    expect(uri.query, isNot(contains('+')));
+    expect(
+      Uri.decodeComponent(uri.queryParameters['subject']!),
+      'Dropbox write access request for 70K',
+    );
+    expect(Uri.decodeComponent(uri.query.split('body=').last), contains('dbid:helper123'));
   });
 
   test('parses pending invitees identified by Dropbox account ID', () {

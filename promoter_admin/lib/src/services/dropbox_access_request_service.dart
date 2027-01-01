@@ -55,19 +55,18 @@ String dropboxAccessRequestMessage({
       'under Settings → Folder access.';
 }
 
+/// Mailto clients expect RFC 3986 encoding (`%20` for spaces). Dart's
+/// [Uri.queryParameters] uses form encoding, which writes `+` instead.
 Uri dropboxAccessRequestMailtoUri({
   required List<String> recipients,
   required String subject,
   required String body,
 }) {
-  return Uri(
-    scheme: 'mailto',
-    path: recipients.join(','),
-    queryParameters: {
-      'subject': subject,
-      'body': body,
-    },
-  );
+  final query = [
+    'subject=${Uri.encodeComponent(subject)}',
+    'body=${Uri.encodeComponent(body)}',
+  ].join('&');
+  return Uri.parse('mailto:${recipients.join(',')}?$query');
 }
 
 /// Find who should receive a write-access request, then open a prefilled email.
