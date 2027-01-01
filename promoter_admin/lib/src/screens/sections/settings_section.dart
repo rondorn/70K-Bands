@@ -2166,33 +2166,37 @@ class _SettingsSectionState extends State<SettingsSection> {
                       'Uncheck to hide a section; check to show it even if detection is wrong.',
                     ),
                     const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: _busy ? null : _refreshAccess,
-                      child: const Text('Refresh file access'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _busy ? null : _refreshAccess,
+                          child: const Text('Refresh file access'),
+                        ),
+                        if (widget.dropboxConnected &&
+                            widget.workspace.canOpenDropboxAccessRequest)
+                          FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : () => showRequestDropboxAccessDialog(
+                                      context: context,
+                                      dropboxApi: widget.dropboxApi,
+                                      workspace: widget.workspace,
+                                      accountLabel: widget.dropboxLabel,
+                                    ),
+                            child: const Text('Request access'),
+                          ),
+                      ],
                     ),
                     if (widget.dropboxConnected &&
-                        widget.workspace.isConfigured &&
-                        !widget.workspace.usesEmergencyLocalMode &&
-                        !_canEditBands &&
-                        !_canEditSchedule &&
-                        !_canEditDescriptions) ...[
-                      const SizedBox(height: 8),
-                      FilledButton(
-                        onPressed: _busy
-                            ? null
-                            : () => showRequestDropboxAccessDialog(
-                                  context: context,
-                                  dropboxApi: widget.dropboxApi,
-                                  workspace: widget.workspace,
-                                  accountLabel: widget.dropboxLabel,
-                                ),
-                        child: const Text('Request access'),
-                      ),
+                        widget.workspace.canOpenDropboxAccessRequest)
                       const HintText(
-                        'Opens an email to the festival administrator with '
-                        'this Dropbox account ID so they can grant write access.',
+                        'Request access opens an email to the festival '
+                        'administrator with this Dropbox account ID so they '
+                        'can grant write access, including more access than '
+                        'you have now.',
                       ),
-                    ],
                   ],
                 ),
               ),

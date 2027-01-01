@@ -48,6 +48,7 @@ void main() {
         canEditDescriptions: false,
       );
       expect(workspace.canRequestDropboxWriteAccess, isTrue);
+      expect(workspace.canOpenDropboxAccessRequest, isTrue);
     });
 
     test('is false when any write access is present or setup is incomplete', () {
@@ -59,6 +60,7 @@ void main() {
         canEditDescriptions: false,
       );
       expect(withWrite.canRequestDropboxWriteAccess, isFalse);
+      expect(withWrite.canOpenDropboxAccessRequest, isTrue);
 
       const incomplete = FestivalWorkspace(
         festivalName: '70K',
@@ -67,6 +69,7 @@ void main() {
         canEditDescriptions: false,
       );
       expect(incomplete.canRequestDropboxWriteAccess, isFalse);
+      expect(incomplete.canOpenDropboxAccessRequest, isFalse);
     });
   });
 

@@ -213,10 +213,14 @@ class FestivalWorkspace {
   bool get hasAnyEditAccess =>
       canEditBands || canEditSchedule || canEditDescriptions;
 
+  /// Festival is imported and using Dropbox, so Request access can run.
+  bool get canOpenDropboxAccessRequest =>
+      isConfigured && !usesEmergencyLocalMode;
+
   /// After Dropbox connect + festival import, helpers with no write access
-  /// can request it using their Dropbox account ID.
+  /// see the portal Request access banner.
   bool get canRequestDropboxWriteAccess =>
-      isConfigured && !usesEmergencyLocalMode && !hasAnyEditAccess;
+      canOpenDropboxAccessRequest && !hasAnyEditAccess;
 
   /// True when Artists / Schedule / Descriptions are pointed at an archived year.
   bool get hasDataSourceYearOverride =>
