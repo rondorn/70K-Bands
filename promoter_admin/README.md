@@ -20,6 +20,9 @@ Other one-off tools (for example the 70K schedule QR poster) remain under
   on Dropbox (stable share links — never delete/replace files). Access is flexible:
   any mix of those capabilities is fine. Without write access, Artists, Schedule,
   and Descriptions stay viewable; Artists/Schedule Add · Edit · Delete are disabled.
+  After connecting Dropbox and importing a festival config, **Request access**
+  emails the festival administrator with the connected Dropbox account ID so
+  an owner can grant write access.
   Without description-map write, you can still author description files (local
   Dropbox folder, first-time prompt) and copy the share link for a map admin.
 - Edits target **Testing**. **Publish to Production** copies Testing → Production

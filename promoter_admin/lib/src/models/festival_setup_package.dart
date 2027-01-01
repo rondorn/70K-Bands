@@ -24,6 +24,7 @@ class FestivalSetupPackage {
     this.alertFolderUrl = '',
     this.includesReports = false,
     this.includesAlerts = false,
+    this.accessContactEmail = '',
     this.version = currentVersion,
   });
 
@@ -46,6 +47,10 @@ class FestivalSetupPackage {
   final String alertFolderUrl;
   final bool includesReports;
   final bool includesAlerts;
+
+  /// Dropbox email of the person who exported this setup, used when a helper
+  /// requests write access.
+  final String accessContactEmail;
 
   /// Build an export package from the active workspace.
   factory FestivalSetupPackage.fromWorkspace(
@@ -71,6 +76,7 @@ class FestivalSetupPackage {
       includesAlerts: includeAlerts,
       reportsFolderUrl: includeReports ? workspace.reportsFolderUrl.trim() : '',
       alertFolderUrl: includeAlerts ? workspace.alertFolderUrl.trim() : '',
+      accessContactEmail: workspace.accessContactEmail.trim(),
     );
   }
 
@@ -95,6 +101,7 @@ class FestivalSetupPackage {
       useCityStateField: useCityStateField,
       reportsFolderUrl: includesReports ? reportsFolderUrl.trim() : '',
       alertFolderUrl: includesAlerts ? alertFolderUrl.trim() : '',
+      accessContactEmail: accessContactEmail.trim(),
     );
   }
 
@@ -116,6 +123,8 @@ class FestivalSetupPackage {
     'includesAlerts': includesAlerts,
     if (includesReports) 'reportsFolderUrl': reportsFolderUrl,
     if (includesAlerts) 'alertFolderUrl': alertFolderUrl,
+    if (accessContactEmail.trim().isNotEmpty)
+      'accessContactEmail': accessContactEmail.trim(),
   };
 
   String toPrettyJson() {
@@ -195,6 +204,7 @@ class FestivalSetupPackage {
       includesAlerts: includesAlerts,
       reportsFolderUrl: reportsUrl,
       alertFolderUrl: alertUrl,
+      accessContactEmail: _string(map, 'accessContactEmail'),
     );
   }
 

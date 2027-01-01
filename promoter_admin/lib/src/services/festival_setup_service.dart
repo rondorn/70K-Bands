@@ -11,6 +11,7 @@ class FestivalSetupDropboxExport {
     required this.shareUrl,
     required this.apiPath,
     required this.fileName,
+    this.accessContactEmail = '',
   });
 
   /// Dropbox share link (normalized, typically `raw=1`).
@@ -20,6 +21,9 @@ class FestivalSetupDropboxExport {
   final String apiPath;
 
   final String fileName;
+
+  /// Exporter Dropbox email written into the setup file for access requests.
+  final String accessContactEmail;
 }
 
 /// Export / import portable festival admin setup packages.
@@ -71,8 +75,12 @@ class FestivalSetupService {
     final fileName =
         FestivalSetupPackage.suggestedFileName(workspace.festivalName);
     final apiPath = _joinDropboxPath(folder, fileName);
+    // Always stamp the exporter’s current Dropbox email so helpers can
+    // request write access after they import this file.
+    final contactEmail = await dropboxApi.auth.ensureAccountEmail();
+    final exportWorkspace = workspace.copyWith(accessContactEmail: contactEmail);
     final json = encodeExportJson(
-      workspace,
+      exportWorkspace,
       includeReports: includeReports,
       includeAlerts: includeAlerts,
     );
@@ -82,6 +90,7 @@ class FestivalSetupService {
       shareUrl: shareUrl,
       apiPath: apiPath,
       fileName: fileName,
+      accessContactEmail: contactEmail,
     );
   }
 
@@ -167,6 +176,10 @@ class FestivalSetupService {
       emergencyLocalPaths: current.emergencyLocalPaths,
       dataSourceYearOverride: current.dataSourceYearOverride,
     );
+    if (package.accessContactEmail.trim().isEmpty &&
+        current.accessContactEmail.trim().isNotEmpty) {
+      draft = draft.copyWith(accessContactEmail: current.accessContactEmail);
+    }
     if (!package.includesReports) {
       draft = draft.copyWith(
         reportsFolderUrl: current.reportsFolderUrl,

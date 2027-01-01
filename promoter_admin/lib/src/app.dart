@@ -114,6 +114,7 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
       _dropboxLabel = label;
     });
     if (connected) {
+      unawaited(_auth.ensureAccountId().catchError((Object _) => ''));
       unawaited(_refreshFestivalDataOnLaunch(registry));
     }
   }

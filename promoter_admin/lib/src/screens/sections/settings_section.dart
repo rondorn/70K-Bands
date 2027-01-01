@@ -33,6 +33,7 @@ import 'package:promoter_admin/src/widgets/centered_when_wrapped.dart';
 import 'package:promoter_admin/src/widgets/folder_access_dialog.dart';
 import 'package:promoter_admin/src/widgets/layout_breakpoints.dart';
 import 'package:promoter_admin/src/widgets/portal_dropdown.dart';
+import 'package:promoter_admin/src/widgets/request_access_dialog.dart';
 import 'package:promoter_admin/src/widgets/recent_alerts_list.dart';
 import 'package:promoter_admin/src/widgets/schedule_vocabulary_dialog.dart';
 import 'package:promoter_admin/src/widgets/url_image_preview.dart';
@@ -698,7 +699,8 @@ class _SettingsSectionState extends State<SettingsSection> {
                   'Production pointer files, then copies the share link to your '
                   'clipboard so you can send it to a helper.\n\n'
                   'It includes Testing/Production links, venues, days, dates, '
-                  'event types, and other schedule vocabulary. Anyone with the '
+                  'event types, other schedule vocabulary, and your Dropbox '
+                  'email so helpers can request write access. Anyone with the '
                   'link can use these settings in the admin app — only share '
                   'with people you trust.',
                 ),
@@ -766,6 +768,11 @@ class _SettingsSectionState extends State<SettingsSection> {
         includeReports: includeReports,
         includeAlerts: includeAlerts,
       );
+      if (exported.accessContactEmail.trim().isNotEmpty) {
+        await widget.onWorkspaceChanged(
+          draft.copyWith(accessContactEmail: exported.accessContactEmail),
+        );
+      }
       await Clipboard.setData(ClipboardData(text: exported.shareUrl));
       if (!mounted) return;
       setState(() {
@@ -2163,6 +2170,29 @@ class _SettingsSectionState extends State<SettingsSection> {
                       onPressed: _busy ? null : _refreshAccess,
                       child: const Text('Refresh file access'),
                     ),
+                    if (widget.dropboxConnected &&
+                        widget.workspace.isConfigured &&
+                        !widget.workspace.usesEmergencyLocalMode &&
+                        !_canEditBands &&
+                        !_canEditSchedule &&
+                        !_canEditDescriptions) ...[
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        onPressed: _busy
+                            ? null
+                            : () => showRequestDropboxAccessDialog(
+                                  context: context,
+                                  dropboxApi: widget.dropboxApi,
+                                  workspace: widget.workspace,
+                                  accountLabel: widget.dropboxLabel,
+                                ),
+                        child: const Text('Request access'),
+                      ),
+                      const HintText(
+                        'Opens an email to the festival administrator with '
+                        'this Dropbox account ID so they can grant write access.',
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -2176,8 +2206,9 @@ class _SettingsSectionState extends State<SettingsSection> {
                       const HintText(
                         'Grant Dropbox folder access so collaborators can edit only '
                         'master (pointer) files, artists, schedule, descriptions, '
-                        'the alert monitoring folder, or the reports folder. Master '
-                        'access is the most restricted — use it for year transitions '
+                        'the alert monitoring folder, or the reports folder. Invite '
+                        'with the collaborator’s Dropbox account ID from Request access. '
+                        'Master access is the most restricted — use it for year transitions '
                         'and pointer control.',
                       ),
                       const SizedBox(height: 8),

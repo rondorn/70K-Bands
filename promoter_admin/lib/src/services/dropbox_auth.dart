@@ -47,6 +47,7 @@ class DropboxAuth {
   static const _kRefresh = 'dbx_refresh_token';
   static const _kEmail = 'dbx_account_email';
   static const _kName = 'dbx_account_name';
+  static const _kAccountId = 'dbx_account_id';
 
   /// Refresh a few minutes before Dropbox's typical ~4h access-token lifetime.
   static const _expirySkew = Duration(minutes: 5);
@@ -75,6 +76,46 @@ class DropboxAuth {
     return (await _store.getString(_kName) ?? '').trim();
   }
 
+  /// Dropbox `account_id` for the signed-in user (`dbid:…`).
+  Future<String> accountId() async {
+    return (await _store.getString(_kAccountId) ?? '').trim();
+  }
+
+  /// Dropbox login email for the signed-in user, if Dropbox returned one.
+  Future<String> accountEmail() async {
+    return (await _store.getString(_kEmail) ?? '').trim();
+  }
+
+  /// Load and cache account email / name / id. Existing sessions may only
+  /// have email stored from an older connect.
+  Future<String> ensureAccountId() async {
+    final existing = await accountId();
+    if (existing.isNotEmpty) return existing;
+    await _refreshStoredAccount();
+    final id = await accountId();
+    if (id.isEmpty) {
+      throw StateError('Dropbox did not return an account ID.');
+    }
+    return id;
+  }
+
+  /// Ensure the signed-in Dropbox email is cached, fetching it if needed.
+  Future<String> ensureAccountEmail() async {
+    final existing = await accountEmail();
+    if (existing.isNotEmpty) return existing;
+    await _refreshStoredAccount();
+    final email = await accountEmail();
+    if (email.isEmpty) {
+      throw StateError('Dropbox did not return an email for this account.');
+    }
+    return email;
+  }
+
+  Future<void> _refreshStoredAccount() async {
+    final token = await accessToken();
+    await _fetchAndStoreAccount(token);
+  }
+
   Future<void> disconnect() async {
     _cachedAccess = null;
     _cachedExpiresAt = null;
@@ -84,6 +125,7 @@ class DropboxAuth {
     await _store.remove(_kRefresh);
     await _store.remove(_kEmail);
     await _store.remove(_kName);
+    await _store.remove(_kAccountId);
   }
 
   bool _tokenStillValid(String token, DateTime? expiresAt) {
@@ -216,8 +258,10 @@ class DropboxAuth {
       final name = (data['name'] is Map)
           ? ((data['name'] as Map)['display_name'] ?? '').toString()
           : '';
+      final accountId = (data['account_id'] ?? '').toString();
       if (email.isNotEmpty) await _store.setString(_kEmail, email);
       if (name.isNotEmpty) await _store.setString(_kName, name);
+      if (accountId.isNotEmpty) await _store.setString(_kAccountId, accountId);
     }
   }
 

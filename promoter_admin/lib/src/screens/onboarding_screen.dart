@@ -491,9 +491,9 @@ class _DropboxStep extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         const Text(
-          'Use a Dropbox account you own and can sign into. This account can '
-          'be granted write access to all needed files by the primary festival '
-          'administrator with your Dropbox login email.',
+          'Use a Dropbox account you own and can sign into. After you import a '
+          'festival config, Request access emails the primary festival '
+          'administrator with this account’s Dropbox ID so they can grant write access.',
           style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.4),
         ),
         const SizedBox(height: 16),

@@ -108,6 +108,17 @@ DropboxFolderMember? parseInviteeMembershipInfo(Map<String, dynamic> raw) {
         isPendingInvite: true,
       );
     }
+    if (tag == 'dropbox_id') {
+      final dropboxId = (invitee['dropbox_id'] ?? '').toString();
+      if (dropboxId.isEmpty) return null;
+      return DropboxFolderMember(
+        email: '',
+        displayName: dropboxId,
+        dropboxId: dropboxId,
+        accessLevel: accessTag.isEmpty ? 'editor' : accessTag,
+        isPendingInvite: true,
+      );
+    }
   }
   return null;
 }
@@ -1099,14 +1110,15 @@ class DropboxApi {
     throw StateError('Timed out waiting for Dropbox to share the folder.');
   }
 
-  /// Invite [email] as an editor on [sharedFolderId]. Dropbox sends the invite.
-  Future<void> addFolderMemberByEmail({
+  /// Invite [collaborator] as an editor on [sharedFolderId]. Dropbox sends the invite.
+  Future<void> addFolderMember({
     required String sharedFolderId,
-    required String email,
+    required DropboxCollaboratorRef collaborator,
     String accessLevel = 'editor',
   }) async {
-    final trimmed = email.trim();
-    if (trimmed.isEmpty) throw ArgumentError('Email is required.');
+    if (collaborator.displayLabel.isEmpty) {
+      throw ArgumentError('Dropbox account ID is required.');
+    }
     if (sharedFolderId.trim().isEmpty) {
       throw ArgumentError('Shared folder id is required.');
     }
@@ -1122,7 +1134,7 @@ class DropboxApi {
         'shared_folder_id': sharedFolderId,
         'members': [
           {
-            'member': {'.tag': 'email', 'email': trimmed},
+            'member': collaborator.memberSelector,
             'access_level': {'.tag': accessLevel},
           },
         ],

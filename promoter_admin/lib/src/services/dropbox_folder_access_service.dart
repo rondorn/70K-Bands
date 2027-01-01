@@ -72,7 +72,7 @@ class DropboxFolderAccessService {
   Future<void> grantEditorAccess({
     required FestivalWorkspace workspace,
     required FestivalAccessFolderKind kind,
-    required String email,
+    required String collaborator,
   }) async {
     final path = await resolveFolderPathForSharing(workspace, kind);
     if (path == null) {
@@ -87,9 +87,9 @@ class DropboxFolderAccessService {
     final sharedFolderId = info.sharedFolderId.isNotEmpty
         ? info.sharedFolderId
         : await dropboxApi.ensureSharedFolder(path);
-    await dropboxApi.addFolderMemberByEmail(
+    await dropboxApi.addFolderMember(
       sharedFolderId: sharedFolderId,
-      email: email,
+      collaborator: DropboxCollaboratorRef.parse(collaborator),
     );
   }
 

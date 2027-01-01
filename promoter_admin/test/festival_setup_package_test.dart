@@ -18,6 +18,7 @@ void main() {
       useCityStateField: true,
       reportsFolderUrl: 'https://www.dropbox.com/scl/fo/reports?dl=0',
       alertFolderUrl: 'https://www.dropbox.com/scl/fo/alerts?dl=0',
+      accessContactEmail: 'owner@example.com',
     );
 
     final package = FestivalSetupPackage.fromWorkspace(
@@ -41,11 +42,13 @@ void main() {
     expect(parsed.useCityStateField, isTrue);
     expect(parsed.includesReports, isFalse);
     expect(parsed.includesAlerts, isFalse);
+    expect(parsed.accessContactEmail, 'owner@example.com');
 
     final restored = parsed.toWorkspace();
     expect(restored.reportsFolderUrl, isEmpty);
     expect(restored.alertFolderUrl, isEmpty);
     expect(restored.venues, workspace.venues);
+    expect(restored.accessContactEmail, 'owner@example.com');
   });
 
   test('export can include reports only, alerts only, or both', () {

@@ -52,6 +52,7 @@ class FestivalWorkspace {
     this.umcApiEnabled = false,
     this.umcScheduleApiUrl = '',
     this.confidentialTesting = false,
+    this.accessContactEmail = '',
   });
 
   /// Stable id within the local multi-festival registry.
@@ -171,6 +172,10 @@ class FestivalWorkspace {
   /// setup exports so volunteers keep using the public testing files.
   final bool confidentialTesting;
 
+  /// Email helpers use when requesting write access. Filled from the setup
+  /// export (the exporter’s Dropbox email) and kept with the local festival.
+  final String accessContactEmail;
+
   /// True when this workspace should read and write the confidential copies.
   bool get usesConfidentialTesting =>
       confidentialTesting && canEditPointers && !usesEmergencyLocalMode;
@@ -207,6 +212,11 @@ class FestivalWorkspace {
 
   bool get hasAnyEditAccess =>
       canEditBands || canEditSchedule || canEditDescriptions;
+
+  /// After Dropbox connect + festival import, helpers with no write access
+  /// can request it using their Dropbox account ID.
+  bool get canRequestDropboxWriteAccess =>
+      isConfigured && !usesEmergencyLocalMode && !hasAnyEditAccess;
 
   /// True when Artists / Schedule / Descriptions are pointed at an archived year.
   bool get hasDataSourceYearOverride =>
@@ -357,6 +367,7 @@ class FestivalWorkspace {
     bool? umcApiEnabled,
     String? umcScheduleApiUrl,
     bool? confidentialTesting,
+    String? accessContactEmail,
   }) {
     return FestivalWorkspace(
       id: id ?? this.id,
@@ -419,6 +430,7 @@ class FestivalWorkspace {
       umcApiEnabled: umcApiEnabled ?? this.umcApiEnabled,
       umcScheduleApiUrl: umcScheduleApiUrl ?? this.umcScheduleApiUrl,
       confidentialTesting: confidentialTesting ?? this.confidentialTesting,
+      accessContactEmail: accessContactEmail ?? this.accessContactEmail,
     );
   }
 
@@ -463,6 +475,7 @@ class FestivalWorkspace {
     'umcApiEnabled': umcApiEnabled ? '1' : '0',
     'umcScheduleApiUrl': umcScheduleApiUrl,
     'confidentialTesting': confidentialTesting ? '1' : '0',
+    'accessContactEmail': accessContactEmail,
   };
 
   static bool _boolPref(
@@ -534,6 +547,7 @@ class FestivalWorkspace {
         'confidentialTesting',
         fallback: false,
       ),
+      accessContactEmail: (map['accessContactEmail'] ?? '').trim(),
     );
   }
 }

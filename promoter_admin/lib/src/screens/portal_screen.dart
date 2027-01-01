@@ -18,6 +18,7 @@ import 'package:promoter_admin/src/services/report_discovery_service.dart';
 import 'package:promoter_admin/src/services/schedule_service.dart';
 import 'package:promoter_admin/src/services/csv_staging.dart';
 import 'package:promoter_admin/src/widgets/app_shell.dart';
+import 'package:promoter_admin/src/widgets/request_access_dialog.dart';
 
 class PortalScreen extends StatefulWidget {
   const PortalScreen({
@@ -432,9 +433,27 @@ class _PortalScreenState extends State<PortalScreen> {
         showPromote: false,
         clearDescriptionPrefill: t == DescriptionsTab.list,
       ),
-      child: _buildBody(),
+      child: _buildPortalBody(),
     );
     return shell;
+  }
+
+  bool get _showRequestAccess =>
+      widget.dropboxConnected && _ws.canRequestDropboxWriteAccess;
+
+  Widget _buildPortalBody() {
+    if (!_showRequestAccess) return _buildBody();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RequestDropboxAccessBanner(
+          dropboxApi: widget.dropboxApi,
+          workspace: _ws,
+          accountLabel: widget.dropboxLabel,
+        ),
+        Expanded(child: _buildBody()),
+      ],
+    );
   }
 
   Widget _buildBody() {

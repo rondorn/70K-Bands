@@ -13,7 +13,7 @@ Future<void> showGrantFolderAccessDialog({
   required FestivalAccessFolderKind kind,
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final emailController = TextEditingController();
+  final collaboratorController = TextEditingController();
   var busy = false;
   String? error;
 
@@ -22,9 +22,9 @@ Future<void> showGrantFolderAccessDialog({
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogContext, setState) {
         Future<void> submit() async {
-          final email = emailController.text.trim();
-          if (email.isEmpty) {
-            setState(() => error = 'Email is required.');
+          final collaborator = collaboratorController.text.trim();
+          if (collaborator.isEmpty) {
+            setState(() => error = 'Dropbox account ID is required.');
             return;
           }
           setState(() {
@@ -32,17 +32,18 @@ Future<void> showGrantFolderAccessDialog({
             error = null;
           });
           try {
+            final parsed = DropboxCollaboratorRef.parse(collaborator);
             await accessService.grantEditorAccess(
               workspace: workspace,
               kind: kind,
-              email: email,
+              collaborator: collaborator,
             );
             if (!dialogContext.mounted) return;
             Navigator.pop(dialogContext);
             messenger?.showSnackBar(
               SnackBar(
                 content: Text(
-                  'Dropbox invited $email to ${kind.inviteTargetPhrase}.',
+                  'Dropbox invited ${parsed.displayLabel} to ${kind.inviteTargetPhrase}.',
                 ),
               ),
             );
@@ -74,12 +75,11 @@ Future<void> showGrantFolderAccessDialog({
                   const SizedBox(height: 12),
                 ],
                 TextField(
-                  controller: emailController,
+                  controller: collaboratorController,
                   autofocus: true,
-                  keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    labelText: 'Collaborator email',
-                    hintText: 'editor@example.com',
+                    labelText: 'Collaborator Dropbox account ID',
+                    hintText: 'dbid:…',
                   ),
                   onSubmitted: (_) {
                     if (!busy) submit();
@@ -102,7 +102,7 @@ Future<void> showGrantFolderAccessDialog({
       },
     ),
   );
-  emailController.dispose();
+  collaboratorController.dispose();
 }
 
 Future<void> showFolderMembersDialog({
@@ -230,6 +230,7 @@ Future<void> showFolderMembersDialog({
                             subtitle: Text(
                               [
                                 if (m.email.isNotEmpty) m.email,
+                                if (m.dropboxId.isNotEmpty) m.dropboxId,
                                 m.accessStatusLabel,
                               ].join(' · '),
                               style: const TextStyle(

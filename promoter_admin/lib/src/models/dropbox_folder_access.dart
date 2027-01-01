@@ -1,3 +1,48 @@
+/// Who to invite on a shared folder. Dropbox account IDs uniquely identify
+/// an account; email is kept only as a fallback for older invites.
+class DropboxCollaboratorRef {
+  const DropboxCollaboratorRef._({
+    required this.email,
+    required this.dropboxId,
+  });
+
+  factory DropboxCollaboratorRef.email(String email) =>
+      DropboxCollaboratorRef._(email: email.trim(), dropboxId: '');
+
+  factory DropboxCollaboratorRef.dropboxId(String dropboxId) =>
+      DropboxCollaboratorRef._(email: '', dropboxId: dropboxId.trim());
+
+  final String email;
+  final String dropboxId;
+
+  bool get usesAccountId => dropboxId.isNotEmpty;
+
+  String get displayLabel => usesAccountId ? dropboxId : email;
+
+  Map<String, String> get memberSelector {
+    if (usesAccountId) {
+      return {'.tag': 'dropbox_id', 'dropbox_id': dropboxId};
+    }
+    return {'.tag': 'email', 'email': email};
+  }
+
+  /// Parse a pasted collaborator. Account IDs are preferred; a value with `@`
+  /// is treated as email. Bare IDs get the `dbid:` prefix Dropbox expects.
+  static DropboxCollaboratorRef parse(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Dropbox account ID is required.');
+    }
+    if (trimmed.contains('@')) {
+      return DropboxCollaboratorRef.email(trimmed);
+    }
+    final id = trimmed.toLowerCase().startsWith('dbid:')
+        ? trimmed
+        : 'dbid:$trimmed';
+    return DropboxCollaboratorRef.dropboxId(id);
+  }
+}
+
 /// Dropbox shared-folder member (for folder-level access control UI).
 class DropboxFolderMember {
   const DropboxFolderMember({
@@ -90,12 +135,13 @@ enum FestivalAccessFolderKind {
   String get grantDialogBody {
     switch (this) {
       case FestivalAccessFolderKind.reports:
-        return 'Dropbox will email an invitation. The recipient must accept '
-            'before they can open the Reports section (write access to the '
-            'reports folder).';
+        return 'Paste the collaborator’s Dropbox account ID from Request access. '
+            'Dropbox will send an invitation. They must accept before they can '
+            'open the Reports section (write access to the reports folder).';
       default:
-        return 'Dropbox will email an invitation. The recipient must accept '
-            'before they can edit ${settingsLabel.toLowerCase()} files.';
+        return 'Paste the collaborator’s Dropbox account ID from Request access. '
+            'Dropbox will send an invitation. They must accept before they can '
+            'edit ${settingsLabel.toLowerCase()} files.';
     }
   }
 
