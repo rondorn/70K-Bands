@@ -22,7 +22,9 @@ Other one-off tools (for example the 70K schedule QR poster) remain under
   and Descriptions stay viewable; Artists/Schedule Add · Edit · Delete are disabled.
   After connecting Dropbox and importing a festival config, **Request access**
   emails the festival administrator with the connected Dropbox account ID so
-  an owner can grant write access.
+  an owner can grant write access. After access is granted, accept the invite
+  in Dropbox, then click **Refresh file access** in Settings. The new rights
+  do not appear in the app until both of those steps are done.
   Without description-map write, you can still author description files (local
   Dropbox folder, first-time prompt) and copy the share link for a map admin.
 - Edits target **Testing**. **Publish to Production** copies Testing → Production

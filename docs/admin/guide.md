@@ -20,7 +20,7 @@ For official festival staff **and unofficial volunteers**.
 - [Troubleshooting](#troubleshooting)
 - [Advanced configuration](#advanced-configuration)
 
-You use **your own Dropbox account**. Either you already own the festival’s Dropbox files, or — more often — someone shares **edit access** to the files you need. After you connect Dropbox and import a festival config, use **Request access** to email the festival administrator with your Dropbox account ID. There is no shared festival password.
+You use **your own Dropbox account**. Either you already own the festival’s Dropbox files, or — more often — someone shares **edit access** to the files you need. After you connect Dropbox and import a festival config, use **Request access** to email the festival administrator with your Dropbox account ID. After they grant access, **accept the invite in Dropbox**, then click **Refresh file access** in the admin app. There is no shared festival password.
 
 Someone who releases or maintains the festival apps will usually give you either a **single festival setup link**, or the **Testing** and **Production** links for first-time setup. After that, settings rarely change. Most people spend their time on artists, descriptions, schedule, and — if authorized — publishing and notifications.
 
@@ -101,7 +101,7 @@ Settings tells you when you are editing the private copies. If you do not see th
 
 **Who can see Testing in the fan app?** By default, Advanced → Testing can expose Testing data to anyone who finds that switch. For a volunteer-run festival that only works from **already public** info, that is usually fine. If a promoter wants to enter data **before** bands are announced and is concerned that Advanced could be a back door into unannounced lineup info, that can be locked down easily: set access rights so the fan app **cannot see Testing data at all**. Ask your festival contact / app maintainer if you need that tightened.
 
-If a button is missing or grayed out (for example you can view Artists but not Add), your Dropbox account doesn’t have edit rights on that part — use **Request access** to email the person who manages the festival Dropbox. The message includes your Dropbox account ID.
+If a button is missing or grayed out (for example you can view Artists but not Add), your Dropbox account doesn’t have edit rights on that part — use **Request access** to email the person who manages the festival Dropbox. The message includes your Dropbox account ID. After they grant access, accept the invite in Dropbox, then click **Refresh file access** in Settings.
 
 ---
 
@@ -114,7 +114,9 @@ If a button is missing or grayed out (for example you can view Artists but not A
    - **Set up with festival links** — paste Testing and Production links yourself (Reports / Alerts optional).
    - **Create a brand-new festival** — owners/maintainers only, when bootstrapping Dropbox for a new app.
 4. If you do not have write access yet, click **Request access**. The app opens an email to the festival administrator with your Dropbox account ID. Send that email so they can grant edit rights in Dropbox.
-5. You’re in. Work under **Artists**, **Descriptions**, and **Schedule** as needed. Use **Load festival data** on Settings if file URLs need a refresh.
+5. After the administrator grants access, open Dropbox and **accept** the new share or invite. The admin app cannot see the new rights until you accept them in Dropbox.
+6. Return to the admin app, open Settings → **File access**, and click **Refresh file access**. Add / Edit / Delete stay locked until that refresh sees the accepted access.
+7. You’re in. Work under **Artists**, **Descriptions**, and **Schedule** as needed. Use **Load festival data** on Settings if file URLs need a refresh.
 
 You can keep several festivals in the app (for example 70K and MDF) and switch them under Settings → **Festival**. Owners with master-folder write access can **Export festival setup…** (saves to Dropbox and copies the link) for helpers.
 
@@ -143,8 +145,8 @@ Otherwise you’ll mainly use Settings once:
 - **Alert folder** — only if your festival uses push announcements (optional). **Create alert folder on Dropbox** appears when you’re connected and the field is empty.  
 - **Festival logo** — optional image URL; a preview appears as you paste the link. Used on exported running-order pages. Dropbox links you paste with `dl=0` are shown and saved as `raw=1` automatically.  
 - **Data files** — the artists, schedule, and description files the app is using. Festival owners also see **Confidential testing files** (private working copies — see [Confidential testing files](#confidential-testing-files-promoters)), **Testing vs Production files** (share or separate artists / descriptions), and **Add new year…**. Volunteers do not see the confidential checkbox.  
-- **File access** — what you can edit (Artists, Schedule, Descriptions) and whether **Reports** is shown. Use **Refresh file access** if rights were just shared and buttons still look locked. **Request access** next to it opens an email to the festival administrator with your Dropbox account ID, including when you need more access than you have now. Uncheck a row if detection is wrong or you don’t use that area. **Reports** is based on write access to the reports folder.  
-- **Folder access** — (festival owners) invite collaborators by Dropbox account ID to specific Dropbox folders (artists, schedule, descriptions, alerts, reports, or master pointer files).  
+- **File access** — what you can edit (Artists, Schedule, Descriptions) and whether **Reports** is shown. **Request access** next to **Refresh file access** opens an email to the festival administrator with your Dropbox account ID, including when you need more access than you have now. After they grant access, accept the invite in Dropbox, then click **Refresh file access**. The new rights do not appear in the app until both of those steps are done. Uncheck a row if detection is wrong or you don’t use that area. **Reports** is based on write access to the reports folder.  
+- **Folder access** — (festival owners) invite collaborators by Dropbox account ID to specific Dropbox folders (artists, schedule, descriptions, alerts, reports, or master pointer files). After you send the invite, the helper must accept it in Dropbox, then click **Refresh file access** in their admin app.  
 - **Lineup options** — **Use city/state fields** for festivals that track local artist location.  
 - **Venues / Days / Dates / Date rollover / Event types** — lists Schedule Entry uses (filled from a setup import, or once by Load when empty). You can still edit these lists here. While adding an artist, **Edit days** next to **Day** is usually faster. While entering the schedule, **Edit locations** and **Edit days** on the entry form are usually faster. Saving those editors updates these Settings lists.  
 - **Days and Dates** — each **Day Label** sits beside its Date, same as **Edit days** on Artists and Schedule Entry. If the list is empty, enter the first Day Label and Date, then **Add Day**. After that, **Add Day before** or **Add Day after** fills the next Date for you. Changing a Date moves the other Dates so they stay consecutive. The last Date is the overnight date after the final Day. Older lists that have one Date per Day get that overnight Date added automatically. Then **Save configuration**. **Date rollover** is a picklist from **00:00** to **11:00**, one hour at a time (default **08:00**). Times before that cutoff still count as the previous festival day. On Schedule Entry, **Date** is shown from **Day** and start time; you pick **Day**, and Date follows.  
@@ -156,7 +158,7 @@ Otherwise you’ll mainly use Settings once:
 
 ### Connecting Dropbox
 
-The app never asks for a festival password. You sign in with **your own Dropbox account** — one you own and can sign into. After the festival config is imported, **Request access** emails the primary festival administrator with this account’s Dropbox ID so they can grant write access.
+The app never asks for a festival password. You sign in with **your own Dropbox account** — one you own and can sign into. After the festival config is imported, **Request access** emails the primary festival administrator with this account’s Dropbox ID so they can grant write access. After they grant it, accept the invite in Dropbox, then click **Refresh file access**.
 
 On first launch, Connect Dropbox is the **first** screen (before festival setup).
 
@@ -300,7 +302,7 @@ Under **Data files**, **Stats reports** should eventually show *End-user report 
 - A **Reports folder** URL is saved, and  
 - Dropbox confirms you have **write access** to that folder (same idea as other file access — your festival contact grants the folder to your Dropbox account ID).
 
-You don’t need write access to change report files; it is only used to decide who may open the viewer. If **Reports** is missing, ask for share access to the reports folder, then **Refresh file access** in Settings.
+You don’t need write access to change report files; it is only used to decide who may open the viewer. If **Reports** is missing, ask for share access to the reports folder, accept the invite in Dropbox, then **Refresh file access** in Settings.
 
 Festival owners who own the reports Dropbox folder also see **Grant Reports Access Rights** under **Folder access** in Settings — same invite/revoke controls as artists, schedule, descriptions, and alerts.
 
@@ -374,7 +376,7 @@ Files that don’t match a current Testing lineup band are skipped. If a band ma
 Settings → **File access** may show **write** on **Artists** but not on **Descriptions**. That is normal when one person owns the lineup and another owns the write-ups.
 
 - You can still use **Create Description** on this list, or **Add description** on the artist form — the app saves your text and shows a **Copy URL** link. Send that to whoever maintains the description list.  
-- **Edit**, **Delete**, **Attach Link**, and **Import from Dropbox folder** stay unavailable until your festival contact grants **edit** access on the description file to your Dropbox account ID, then you **Refresh file access** in Settings. On the artist form, uncheck **Description** if you need to save artist-only changes without Descriptions write access.
+- **Edit**, **Delete**, **Attach Link**, and **Import from Dropbox folder** stay unavailable until your festival contact grants **edit** access on the description file to your Dropbox account ID, you accept that invite in Dropbox, then you **Refresh file access** in Settings. On the artist form, uncheck **Description** if you need to save artist-only changes without Descriptions write access.
 
 ---
 
@@ -674,7 +676,7 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 
 | Symptom                                                     | Likely fix                                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No Add / Edit / Delete                                      | Ask for **edit** share on those Dropbox files to your personal account, then **Refresh file access**.                                                                                                                                                                                                                        |
+| No Add / Edit / Delete                                      | Use **Request access**, or ask for **edit** share on those Dropbox files. After access is granted, accept the invite in Dropbox, then click **Refresh file access**.                                                                                                                                                         |
 | Dropbox says not connected                                  | Settings → **Connect Dropbox**. If it still fails, **Disconnect** then connect again. On Mac/Windows, complete sign-in in the browser tab.                                                                                                                                                                                   |
 | Discover didn’t find my band                                | Verify spelling. If several bands share the name, pick one in the window, or choose **None of the above** and enter the details yourself. |
 | Discover still shows a spinner where the logo should be     | Wait until the lookup finishes. **No logo** appears only after that. You can still pick the band and add a logo later. |
@@ -694,7 +696,7 @@ Volunteers who can’t Publish still improve Testing for whoever does.
 | QR poster won’t scan well                                   | Print at **100% scale**; avoid shrinking the PDF to fit. Reprint if the schedule changed after you exported.                                                                                                                                                                                                                 |
 | No **Send alert**                                           | Festival hasn’t enabled alerts for you, or alert folder isn’t set / shared for write.                                                                                                                                                                                                                                        |
 | Description won’t show for fans                             | Add or edit the blurb on **Artists** (**Add description** / **Description**) or under **Descriptions**, then save. With **Descriptions** write access it updates automatically; without it (new blurbs only), copy the URL to whoever maintains that file. Someone with **Publish** rights must publish before most fans see it. |
-| No **Reports** in the sidebar                               | Settings needs a **Reports folder** URL, and your Dropbox account needs access to that folder — ask your festival contact, then **Refresh file access**.                                                                                                                                                                     |
+| No **Reports** in the sidebar                               | Settings needs a **Reports folder** URL, and your Dropbox account needs access to that folder — ask your festival contact, accept the invite in Dropbox, then **Refresh file access**.                                                                                                                                     |
 | Reports says no report found                                | Reports may not exist yet for this event year, or **Load festival data** hasn’t run since the folder was set. Try **↻** on the Reports screen after new HTML files land in the folder.                                                                                                                                       |
 | Can’t open **Full report**                                  | The full admin HTML file may not be in the reports folder yet — you can still use the end-user report.                                                                                                                                                                                                                       |
 | No **Local File Mode** button / other Local File Mode issues | Almost never needed — **Mac/Windows only.** See [Appendix: Local File Mode](#appendix-local-file-mode-most-users-can-skip). |
@@ -709,10 +711,11 @@ Coordinate once with whoever ships the apps:
 - [ ] Editors have the right build (Mac/Windows from [Releases](https://github.com/rondorn/70K-Bands/releases); iPhone and iPad from the App Store)  
 - [ ] Correct Testing and Production links  
 - [ ] Each editor’s **personal Dropbox** has ownership or **shared write** on the pieces they edit  
+- [ ] Helpers who used **Request access** were invited, accepted the Dropbox share, then clicked **Refresh file access**  
 - [ ] Fan apps show the same live (Production) festival data  
 - [ ] If using pushes: shared alert folder, and the machine that sends notifications can reach it  
 - [ ] If volunteers should send freeform alerts: turn that on with the app maintainer  
-- [ ] **Folder access** (Settings) used to invite editors by Dropbox account ID to the right Dropbox folders when needed  
+- [ ] **Folder access** (Settings) used to invite editors by Dropbox account ID to the right Dropbox folders when needed. After the invite, the helper accepts it in Dropbox and clicks **Refresh file access**.  
 - [ ] If using stats dashboards: **Reports folder** link in Settings and share access for the people who should view them  
 - [ ] If unannounced lineup or schedule work should stay hidden from volunteers and the fan app: the promoter checks **Confidential testing files** under **Data files**. Helpers who join from a setup link stay on normal Testing until that work is published.  
 - [ ] *(Rare)* If the festival will not use Dropbox: see [Appendix: Local File Mode](#appendix-local-file-mode-most-users-can-skip) for folder paths, publishing, and pointer-file rules  
