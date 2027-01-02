@@ -365,7 +365,7 @@ class _PortalScreenState extends State<PortalScreen> {
   @override
   void didUpdateWidget(covariant PortalScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.workspace.id != widget.workspace.id ||
+    if (!identical(oldWidget.workspace, widget.workspace) ||
         oldWidget.dropboxConnected != widget.dropboxConnected) {
       widget.publishStatusService.bind(
         workspace: widget.workspace,

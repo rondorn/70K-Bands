@@ -3411,7 +3411,7 @@ class _PromoteConfirmDialogState extends State<_PromoteConfirmDialog> {
       ),
       actions: [
         OutlinedButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
         FilledButton(

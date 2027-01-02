@@ -213,6 +213,10 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
         await _store.saveRegistry(registry);
       }
       setState(() => _registry = registry);
+      _publishStatus.bind(
+        workspace: registry.active,
+        dropboxConnected: _dropboxConnected,
+      );
     } catch (_) {
       // Keep cached paths; user can Refresh file access later.
     }
@@ -229,6 +233,10 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
     );
     await _store.saveRegistry(registry);
     setState(() => _registry = registry);
+    _publishStatus.bind(
+      workspace: registry.active,
+      dropboxConnected: _dropboxConnected,
+    );
   }
 
   Future<void> _switchFestival(String festivalId) async {
@@ -286,6 +294,10 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
   Future<void> _addFestival(FestivalWorkspace workspace) async {
     final registry = await _store.addFestival(seed: workspace);
     setState(() => _registry = registry);
+    _publishStatus.bind(
+      workspace: registry.active,
+      dropboxConnected: _dropboxConnected,
+    );
   }
 
   /// First-launch create replaces the blank placeholder instead of adding a second festival.
@@ -298,10 +310,18 @@ class _PromoterAdminAppState extends State<PromoterAdminApp> {
       final registry = current.upsertActive(workspace.copyWith(id: id));
       await _store.saveRegistry(registry);
       setState(() => _registry = registry);
+      _publishStatus.bind(
+        workspace: registry.active,
+        dropboxConnected: _dropboxConnected,
+      );
       return;
     }
     final registry = await _store.addFestival(seed: workspace);
     setState(() => _registry = registry);
+    _publishStatus.bind(
+      workspace: registry.active,
+      dropboxConnected: _dropboxConnected,
+    );
   }
 
   Future<void> _deleteFestival(String festivalId) async {

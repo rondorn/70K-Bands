@@ -1,7 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:promoter_admin/src/models/festival_workspace.dart';
 import 'package:promoter_admin/src/models/publish_status.dart';
 import 'package:promoter_admin/src/services/promote_service.dart';
+import 'package:promoter_admin/src/services/publish_status_service.dart';
 
 FestivalWorkspace _workspace({
   bool canEditBands = true,
@@ -116,5 +118,66 @@ void main() {
     );
     expect(status.kind, PublishStatusKind.blocked);
     expect(status.headline, contains('separate Testing file'));
+  });
+
+  test('first-launch setup rechecks publish when the same festival id is filled in', () {
+    const blank = FestivalWorkspace(id: 'festival-1');
+    final imported = _workspace().copyWith(id: 'festival-1');
+    expect(
+      publishStatusBindNeedsRecheck(
+        previous: blank,
+        next: imported,
+        previousDropboxConnected: true,
+        nextDropboxConnected: true,
+      ),
+      isTrue,
+    );
+    expect(
+      publishStatusBindNeedsRecheck(
+        previous: imported,
+        next: imported.copyWith(festivalLogoUrl: 'https://example.com/logo.png'),
+        previousDropboxConnected: true,
+        nextDropboxConnected: true,
+      ),
+      isFalse,
+    );
+  });
+
+  testWidgets('publish confirm Cancel closes the dialog', (tester) async {
+    BandAnnouncementSelection? result = const BandAnnouncementSelection(
+      addedNames: ['sentinel'],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await showDialog<BandAnnouncementSelection>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Confirm publish to Production'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                  ],
+                ),
+              );
+            },
+            child: const Text('Publish'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm publish to Production'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm publish to Production'), findsNothing);
+    expect(result, isNull);
   });
 }

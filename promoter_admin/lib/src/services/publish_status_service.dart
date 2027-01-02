@@ -41,8 +41,12 @@ class PublishStatusService extends ChangeNotifier {
     required FestivalWorkspace workspace,
     required bool dropboxConnected,
   }) {
-    final changed = _workspace?.id != workspace.id ||
-        _dropboxConnected != dropboxConnected;
+    final changed = publishStatusBindNeedsRecheck(
+      previous: _workspace,
+      next: workspace,
+      previousDropboxConnected: _dropboxConnected,
+      nextDropboxConnected: dropboxConnected,
+    );
     _workspace = workspace;
     _dropboxConnected = dropboxConnected;
     if (changed) {
@@ -253,6 +257,7 @@ class PublishStatusService extends ChangeNotifier {
     if (_snapshot.kind == next.kind &&
         _snapshot.headline == next.headline &&
         _snapshot.detail == next.detail &&
+        _snapshot.canOpenPublish == next.canOpenPublish &&
         _snapshot.canPublish == next.canPublish &&
         _snapshot.diff?.hasPublishableChanges ==
             next.diff?.hasPublishableChanges) {
@@ -267,4 +272,27 @@ class PublishStatusService extends ChangeNotifier {
     _debounce?.cancel();
     super.dispose();
   }
+}
+
+/// Recheck when first-launch setup fills in the same festival id, or when
+/// pointers, file URLs, or write access change after import.
+bool publishStatusBindNeedsRecheck({
+  required FestivalWorkspace? previous,
+  required FestivalWorkspace next,
+  required bool previousDropboxConnected,
+  required bool nextDropboxConnected,
+}) {
+  if (previous == null) return true;
+  if (previousDropboxConnected != nextDropboxConnected) return true;
+  if (previous.id != next.id) return true;
+  return previous.testingPointerUrl != next.testingPointerUrl ||
+      previous.productionPointerUrl != next.productionPointerUrl ||
+      previous.bandListUrl != next.bandListUrl ||
+      previous.scheduleUrl != next.scheduleUrl ||
+      previous.descriptionMapUrl != next.descriptionMapUrl ||
+      previous.canEditBands != next.canEditBands ||
+      previous.canEditSchedule != next.canEditSchedule ||
+      previous.canEditDescriptions != next.canEditDescriptions ||
+      previous.dataSourceYearOverride != next.dataSourceYearOverride ||
+      previous.emergencyLocalMode != next.emergencyLocalMode;
 }
